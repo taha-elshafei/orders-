@@ -32,6 +32,10 @@ export function tokenRequired(): AppError {
   return new AppError('AUTH_TOKEN_REQUIRED', 401, 'Authentication required.');
 }
 
+export function permissionDenied(): AppError {
+  return new AppError('AUTH_PERMISSION_DENIED', 403, 'You do not have permission to do this.');
+}
+
 export function sessionExpired(): AppError {
   return new AppError('SESSION_EXPIRED', 401, 'Session expired. Please log in again.');
 }
@@ -52,6 +56,20 @@ export function requireAuth(deps: AuthGuardDeps): RequestHandler {
     if (!userOk) throw sessionExpired();
 
     req.auth = { userId: claims.sub, role: claims.role, sessionId: claims.sid };
+    next();
+  };
+}
+
+/**
+ * Role check (T045). Composes with requireAuth — stack them on the route:
+ * `router.get('/x', requireAuth(deps), requireRole('admin'), handler)`.
+ * The role comes from the SERVER-verified token claims (never client input).
+ * Defensive: without a preceding requireAuth it answers 401, not 403.
+ */
+export function requireRole(role: AuthenticatedRole): RequestHandler {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    if (!req.auth) throw tokenRequired();
+    if (req.auth.role !== role) throw permissionDenied();
     next();
   };
 }

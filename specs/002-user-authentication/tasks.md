@@ -390,18 +390,18 @@ AUTH_PERMISSION_DENIED; admin token → 200.
 
 ### Tests for User Story 7
 
-- [ ] T043 [P] [US7] Integration test RBAC in `tests/integration/rbac.spec.ts`:
+- [x] T043 [P] [US7] Integration test RBAC in `tests/integration/rbac.spec.ts`:
       admin seed token → 200 { "pong": true }; customer token → 403
       AUTH_PERMISSION_DENIED; unauthenticated → 401 (auth before permissions)
 
 ### Implementation for User Story 7
 
-- [ ] T044 [P] [US7] Create admin seed script `migrations-seed/seed-admin.ts`
+- [x] T044 [P] [US7] Create admin seed script `migrations-seed/seed-admin.ts`
       (run via `npm run seed:admin`): upsert one admin user from
       `ADMIN_EMAIL`/`ADMIN_PASSWORD` env with all auth rules applied (hashed
       password, verified) — the only administrative bootstrap path (spec
       assumption)
-- [ ] T045 [US7] Implement `requireRole('admin')` guard in
+- [x] T045 [US7] Implement `requireRole('admin')` guard in
       `src/lib/auth/guard.ts` (composes requireAuth; 403
       AUTH_PERMISSION_DENIED from the token's server-verified role) and protect
       `GET /api/admin/ping` in routes per contract

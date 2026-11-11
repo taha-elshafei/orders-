@@ -110,4 +110,10 @@ export class UsersController {
     const user = await this.deps.usersService.me(auth.userId);
     res.status(200).json({ user });
   };
+
+  /** GET /api/admin/ping → 200 { pong: true } (RBAC proof, admin-only) */
+  adminPing = (req: Request, res: Response): void => {
+    req.log.info({ userId: req.auth?.userId }, 'auth.admin_ping');
+    res.status(200).json({ pong: true });
+  };
 }

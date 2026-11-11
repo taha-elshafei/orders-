@@ -14,6 +14,7 @@ export function createOrdersApp(config: AppConfig, deps: { db: Db }): Express {
   const usersRouter = createUsersRouter({ config, db: deps.db });
   app.use('/api/auth', usersRouter);
   app.use('/api/users', usersRouter);
+  app.use('/api/admin', usersRouter);
   // Error middleware LAST — after every router mount (Express error matching).
   app.use(errorMiddleware);
   return app;

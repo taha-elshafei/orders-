@@ -25,12 +25,12 @@ export function accountDisabled(): AppError {
   return new AppError('AUTH_ACCOUNT_DISABLED', 403, 'This account is disabled.');
 }
 
-export function permissionDenied(): AppError {
-  return new AppError('AUTH_PERMISSION_DENIED', 403, 'You do not have permission to do this.');
-}
-
-// Guard-owned 401s, re-exported so the module keeps one error vocabulary.
-export { sessionExpired, tokenRequired } from '../../../lib/auth/guard.js';
+// Guard-owned errors, re-exported so the module keeps one error vocabulary.
+export {
+  permissionDenied,
+  sessionExpired,
+  tokenRequired,
+} from '../../../lib/auth/guard.js';
 
 export function tokenAlreadyUsed(): AppError {
   return new AppError('TOKEN_ALREADY_USED', 400, 'This link was already used.');

@@ -6,7 +6,7 @@
 import { Router } from 'express';
 import type { AppConfig } from '../../../lib/config/config.js';
 import type { Db } from '../../../lib/db/db.js';
-import { requireAuth } from '../../../lib/auth/guard.js';
+import { requireAuth, requireRole } from '../../../lib/auth/guard.js';
 import { rateLimit, SlidingWindowRateLimiter } from '../../../lib/http/rate-limiter.js';
 import { createMailer } from '../../../pkg/mailer/mailer.js';
 import { AuthTokensRepository } from './auth-tokens.repository.js';
@@ -94,6 +94,10 @@ export function createUsersRouter(deps: UsersModuleDeps): Router {
 
   // US6: GET /api/users/me (router is mounted at /api/users too)
   router.get('/me', requireAuthGuard, usersController.me);
+
+  // US7: GET /api/admin/ping — admin-only RBAC proof (mounted at /api/admin).
+  // Auth first (401), THEN permission (403) — never the other way around.
+  router.get('/ping', requireAuthGuard, requireRole('admin'), usersController.adminPing);
 
   // Later story endpoints land here (verify T030, login T033, refresh T036,
   // forgot/reset T039, /me T042, /admin/ping T045).
