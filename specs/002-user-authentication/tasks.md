@@ -359,7 +359,7 @@ session-revoked tokens → 200/401 exactly per contract.
 
 ### Tests for User Story 6
 
-- [ ] T040 [P] [US6] Integration test access-control matrix in
+- [x] T040 [P] [US6] Integration test access-control matrix in
       `tests/integration/access-control.spec.ts`: valid token → 200 with
       caller's public user; no header → 401 AUTH_TOKEN_REQUIRED; garbage → 401
       AUTH_TOKEN_INVALID; expired (short TTL config) → 401 AUTH_TOKEN_EXPIRED;
@@ -367,13 +367,13 @@ session-revoked tokens → 200/401 exactly per contract.
 
 ### Implementation for User Story 6
 
-- [ ] T041 [US6] Implement `requireAuth` guard in
+- [x] T041 [US6] Implement `requireAuth` guard in
       `src/lib/auth/guard.ts`: extract Bearer token (missing →
       AUTH_TOKEN_REQUIRED) → verifyAccessToken (expired/invalid → typed 401) →
       re-check session (`sid`) valid + user active (revoked/disabled →
       SESSION_EXPIRED) → attach `{userId, role, sessionId}` to request; export
       typed request augmentation
-- [ ] T042 [US6] Implement `GET /api/users/me` in controller + routes (guard
+- [x] T042 [US6] Implement `GET /api/users/me` in controller + routes (guard
       applied) returning the caller's public user per contract
 
 **Checkpoint**: Quickstart S3 steps 1–2 + S4's post-revocation behavior pass.

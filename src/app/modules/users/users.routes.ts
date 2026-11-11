@@ -6,6 +6,7 @@
 import { Router } from 'express';
 import type { AppConfig } from '../../../lib/config/config.js';
 import type { Db } from '../../../lib/db/db.js';
+import { requireAuth } from '../../../lib/auth/guard.js';
 import { rateLimit, SlidingWindowRateLimiter } from '../../../lib/http/rate-limiter.js';
 import { createMailer } from '../../../pkg/mailer/mailer.js';
 import { AuthTokensRepository } from './auth-tokens.repository.js';
@@ -79,6 +80,20 @@ export function createUsersRouter(deps: UsersModuleDeps): Router {
     rateLimit({ ...deps.config.rate.generic, keyGenerator: (req) => req.ip ?? 'unknown' }),
     usersController.resetPassword,
   );
+
+  // US6: every protected route requires a live session behind a valid JWT.
+  const requireAuthGuard = requireAuth({
+    jwtSecret: deps.config.auth.jwtSecret,
+    isSessionValid: async (sessionId) =>
+      (await sessionsRepository.findValidById(sessionId)) !== null,
+    isUserActive: async (userId) => {
+      const user = await usersRepository.findById(userId);
+      return user?.isActive === true;
+    },
+  });
+
+  // US6: GET /api/users/me (router is mounted at /api/users too)
+  router.get('/me', requireAuthGuard, usersController.me);
 
   // Later story endpoints land here (verify T030, login T033, refresh T036,
   // forgot/reset T039, /me T042, /admin/ping T045).

@@ -1,4 +1,5 @@
 import type { Logger } from 'pino';
+import type { AuthenticatedUser } from '../auth/guard.js';
 
 declare module 'express-serve-static-core' {
   interface Request {
@@ -6,5 +7,7 @@ declare module 'express-serve-static-core' {
     correlationId: string;
     /** Child logger bound to this request's correlation id. */
     log: Logger;
+    /** Verified identity, attached by the requireAuth guard. */
+    auth?: AuthenticatedUser;
   }
 }

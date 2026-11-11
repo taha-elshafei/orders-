@@ -7,6 +7,7 @@
 import type { Request, Response } from 'express';
 import type { AppConfig } from '../../../lib/config/config.js';
 import { AppError, rateLimited } from '../../../lib/error/app-error.js';
+import { tokenRequired } from '../../../lib/auth/guard.js';
 import type { SlidingWindowRateLimiter } from '../../../lib/http/rate-limiter.js';
 import { parseBody } from '../../../lib/validation/validate.js';
 import {
@@ -100,5 +101,13 @@ export class UsersController {
     const result = await this.deps.usersService.resetPassword(input.token, input.password);
     req.log.info({ code: 'reset_completed' }, 'auth.password_reset.completed');
     res.status(200).json({ reset: result.reset });
+  };
+
+  /** GET /api/users/me → 200 { user } (guard-protected, session re-checked) */
+  me = async (req: Request, res: Response): Promise<void> => {
+    const auth = req.auth;
+    if (!auth) throw tokenRequired();
+    const user = await this.deps.usersService.me(auth.userId);
+    res.status(200).json({ user });
   };
 }

@@ -251,6 +251,17 @@ export class UsersService {
   }
 
   /**
+   * US6: the caller's public user. The guard has already verified session and
+   * user state; a null here means the user vanished mid-request (race) —
+   * surfaced as SESSION_EXPIRED, never an empty 200.
+   */
+  async me(userId: string): Promise<PublicUser> {
+    const user = await this.deps.usersRepository.findById(userId);
+    if (user?.isActive !== true) throw sessionExpired();
+    return toPublicUser(user);
+  }
+
+  /**
    * US5: always-202 semantics (no account-existence leak). Issues a reset
    * token ONLY for existing VERIFIED accounts (an unverified account cannot
    * log in, so a password reset would be meaningless — and an attack vector).

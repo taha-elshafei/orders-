@@ -87,6 +87,16 @@ export class SessionsRepository {
     return row ? mapRow(row) : null;
   }
 
+  /** Guard re-check: is this session id still active (not revoked, not expired)? */
+  async findValidById(id: string): Promise<SessionRow | null> {
+    const row = (await this.db('sessions')
+      .where({ id })
+      .whereNull('revoked_at')
+      .where('expires_at', '>', this.db.fn.now())
+      .first()) as SessionRow | undefined;
+    return row ? mapRow(row) : null;
+  }
+
   /** Replay detection: the hash exists but belongs to an already-rotated row. */
   async findRevokedByHash(refreshTokenHash: string): Promise<SessionRow | null> {
     const row = (await this.db('sessions')
