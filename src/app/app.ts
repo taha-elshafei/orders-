@@ -1,0 +1,17 @@
+/**
+ * Application composition root (T014/T018): builds the HTTP app with the
+ * users module mounted. This is the ONLY place modules are wired together.
+ */
+import type { Express } from 'express';
+import type { AppConfig } from '../lib/config/config.js';
+import type { Db } from '../lib/db/db.js';
+import { createApp } from '../lib/http/server.js';
+import { createUsersRouter } from './modules/users/users.routes.js';
+
+export function createOrdersApp(config: AppConfig, deps: { db: Db }): Express {
+  const app = createApp(config, deps);
+  const usersRouter = createUsersRouter({ config, db: deps.db });
+  app.use('/api/auth', usersRouter);
+  app.use('/api/users', usersRouter);
+  return app;
+}

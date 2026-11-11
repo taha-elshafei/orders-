@@ -9,14 +9,14 @@
   },
   "scripts": {
     "dev": "tsx watch src/app/server.ts",
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "start": "node dist/app/server.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "migrate": "knex migrate:latest",
-    "migrate:rollback": "knex migrate:rollback"
+    "migrate": "tsx src/lib/db/migrate.ts latest",
+    "migrate:rollback": "tsx src/lib/db/migrate.ts rollback"
   },
   "dependencies": {
     "dotenv": "^18.0.10",

@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['node_modules/', 'dist/', 'coverage/', '*.config.js'],
+    ignores: ['node_modules/', 'dist/', 'coverage/', '*.config.js', 'knexfile.mjs'],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
@@ -21,6 +21,8 @@ export default tseslint.config(
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
       '@typescript-eslint/consistent-type-imports': ['error', { prefer: 'type-imports' }],
+      // Object type aliases are the house style (data-model alignment)
+      '@typescript-eslint/consistent-type-definitions': 'off',
     },
   },
   {

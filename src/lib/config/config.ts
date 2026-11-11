@@ -1,0 +1,139 @@
+/**
+ * Typed, validated application configuration (T005).
+ * Every key from .env.example is parsed and validated here via zod.
+ * Boot fails fast with a clear message on missing/invalid values.
+ */
+import 'dotenv/config';
+import { z } from 'zod';
+
+const TTL_PATTERN = /^([1-9][0-9]*)(s|m|h|d)$/;
+
+const envSchema = z.object({
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+
+  DB_CLIENT: z.literal('pg').default('pg'),
+  DB_HOST: z.string().min(1).default('127.0.0.1'),
+  DB_PORT: z.coerce.number().int().min(1).max(65535).default(5432),
+  DB_USER: z.string().min(1).default('postgres'),
+  DB_PASSWORD: z.string().default(''),
+  DB_NAME: z.string().min(1).default('orders'),
+
+  JWT_SECRET: z
+    .string()
+    .min(16, 'JWT_SECRET must be at least 16 characters (use a long random string)'),
+  ACCESS_TOKEN_TTL: z.string().regex(TTL_PATTERN, 'TTL format: <n>s|m|h|d').default('15m'),
+  REFRESH_TOKEN_TTL: z.string().regex(TTL_PATTERN, 'TTL format: <n>s|m|h|d').default('7d'),
+  VERIFY_TOKEN_TTL: z.string().regex(TTL_PATTERN, 'TTL format: <n>s|m|h|d').default('24h'),
+  RESET_TOKEN_TTL: z.string().regex(TTL_PATTERN, 'TTL format: <n>s|m|h|d').default('1h'),
+  PASSWORD_MIN_LENGTH: z.coerce.number().int().min(6).max(128).default(8),
+  APP_BASE_URL: z.string().url().default('http://localhost:3000'),
+
+  MAIL_TRANSPORT: z.enum(['console', 'smtp']).default('console'),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  MAIL_FROM: z.string().default('Orders API <no-reply@orders.local>'),
+
+  RATE_LOGIN_MAX: z.coerce.number().int().min(1).default(5),
+  RATE_LOGIN_WINDOW_MS: z.coerce.number().int().min(1000).default(900_000),
+  RATE_GENERIC_MAX: z.coerce.number().int().min(1).default(3),
+  RATE_GENERIC_WINDOW_MS: z.coerce.number().int().min(1000).default(3_600_000),
+
+  ADMIN_EMAIL: z.string().email().optional(),
+  ADMIN_PASSWORD: z.string().optional(),
+});
+
+export type AppConfig = {
+  env: 'development' | 'test' | 'production';
+  port: number;
+  baseUrl: string;
+  db: {
+    client: 'pg';
+    host: string;
+    port: number;
+    user: string;
+    password: string;
+    name: string;
+  };
+  auth: {
+    jwtSecret: string;
+    accessTokenTtl: string;
+    refreshTokenTtl: string;
+    verifyTokenTtl: string;
+    resetTokenTtl: string;
+    passwordMinLength: number;
+  };
+  mail: {
+    transport: 'console' | 'smtp';
+    host?: string;
+    port: number;
+    user?: string;
+    password?: string;
+    from: string;
+  };
+  rate: {
+    login: { max: number; windowMs: number };
+    generic: { max: number; windowMs: number };
+  };
+  admin: {
+    email?: string;
+    password?: string;
+  };
+};
+
+/** Parses a raw environment object into a typed AppConfig (throws on invalid). */
+export function createConfig(env: NodeJS.ProcessEnv): AppConfig {
+  const parsed = envSchema.parse(env);
+  return {
+    env: parsed.NODE_ENV,
+    port: parsed.PORT,
+    baseUrl: parsed.APP_BASE_URL,
+    db: {
+      client: parsed.DB_CLIENT,
+      host: parsed.DB_HOST,
+      port: parsed.DB_PORT,
+      user: parsed.DB_USER,
+      password: parsed.DB_PASSWORD,
+      name: parsed.DB_NAME,
+    },
+    auth: {
+      jwtSecret: parsed.JWT_SECRET,
+      accessTokenTtl: parsed.ACCESS_TOKEN_TTL,
+      refreshTokenTtl: parsed.REFRESH_TOKEN_TTL,
+      verifyTokenTtl: parsed.VERIFY_TOKEN_TTL,
+      resetTokenTtl: parsed.RESET_TOKEN_TTL,
+      passwordMinLength: parsed.PASSWORD_MIN_LENGTH,
+    },
+    mail: {
+      transport: parsed.MAIL_TRANSPORT,
+      host: parsed.SMTP_HOST,
+      port: parsed.SMTP_PORT,
+      user: parsed.SMTP_USER,
+      password: parsed.SMTP_PASSWORD,
+      from: parsed.MAIL_FROM,
+    },
+    rate: {
+      login: { max: parsed.RATE_LOGIN_MAX, windowMs: parsed.RATE_LOGIN_WINDOW_MS },
+      generic: { max: parsed.RATE_GENERIC_MAX, windowMs: parsed.RATE_GENERIC_WINDOW_MS },
+    },
+    admin: {
+      email: parsed.ADMIN_EMAIL,
+      password: parsed.ADMIN_PASSWORD,
+    },
+  };
+}
+
+/** Converts a TTL string ("15m", "7d", "1h", "30s") to milliseconds. */
+export function ttlToMs(ttl: string): number {
+  const match = TTL_PATTERN.exec(ttl);
+  const value = match?.[1];
+  const unit = match?.[2];
+  if (value === undefined || unit === undefined) throw new Error(`Invalid TTL string: ${ttl}`);
+  const unitMs: Record<string, number> = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+  return Number(value) * (unitMs[unit] ?? 1_000);
+}
+
+/** Default process-wide config (created once from the real environment). */
+export const config: AppConfig = createConfig(process.env);
