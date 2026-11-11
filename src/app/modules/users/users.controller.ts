@@ -6,8 +6,11 @@
  */
 import type { Request, Response } from 'express';
 import type { AppConfig } from '../../../lib/config/config.js';
+import { AppError, rateLimited } from '../../../lib/error/app-error.js';
+import type { SlidingWindowRateLimiter } from '../../../lib/http/rate-limiter.js';
 import { parseBody } from '../../../lib/validation/validate.js';
 import {
+  loginSchema,
   makeRegisterSchema,
   resendVerificationSchema,
   verifyEmailSchema,
@@ -17,6 +20,8 @@ import type { UsersService } from './users.service.js';
 export type UsersControllerDeps = {
   config: AppConfig;
   usersService: UsersService;
+  /** Counts FAILED login attempts per email+IP (threshold from config). */
+  loginLimiter: SlidingWindowRateLimiter;
 };
 
 export class UsersController {
@@ -44,5 +49,26 @@ export class UsersController {
     await this.deps.usersService.resendVerification(input.email);
     req.log.info({ code: 'verification_resent' }, 'auth.resend_verification');
     res.status(202).json({ sent: true });
+  };
+
+  /**
+   * POST /api/auth/login → 200 { user, accessToken, refreshToken } | 401 | 403 | 429.
+   * Only FAILED attempts count toward the brute-force threshold (FR-014).
+   */
+  login = async (req: Request, res: Response): Promise<void> => {
+    const input = parseBody(loginSchema, req.body);
+    const key = `${req.ip ?? 'unknown'}|${input.email}`;
+    if (!this.deps.loginLimiter.isAllowed(key)) throw rateLimited();
+    try {
+      const result = await this.deps.usersService.login(input);
+      req.log.info({ userId: result.user.id }, 'auth.login.success');
+      res.status(200).json(result);
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'AUTH_INVALID_CREDENTIALS') {
+        this.deps.loginLimiter.record(key);
+      }
+      req.log.warn({ code: 'login_failed' }, 'auth.login.failed');
+      throw error;
+    }
   };
 }

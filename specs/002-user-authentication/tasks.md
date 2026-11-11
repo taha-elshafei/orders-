@@ -256,7 +256,7 @@ password or unknown email → identical 401; unverified → 403 AUTH_EMAIL_NOT_V
 
 ### Tests for User Story 3
 
-- [ ] T031 [P] [US3] Integration test login flows in
+- [x] T031 [P] [US3] Integration test login flows in
       `tests/integration/login.spec.ts`: success after verify (both tokens,
       session row created with family_id); wrong password vs unknown email →
       byte-identical 401 envelope; unverified → 403 AUTH_EMAIL_NOT_VERIFIED;
@@ -265,13 +265,13 @@ password or unknown email → identical 401; unverified → 403 AUTH_EMAIL_NOT_V
 
 ### Implementation for User Story 3
 
-- [ ] T032 [US3] Implement `login()` in `src/app/modules/users/users.service.ts`:
+- [x] T032 [US3] Implement `login()` in `src/app/modules/users/users.service.ts`:
       findByEmail (lower()) → single generic AUTH_INVALID_CREDENTIALS on
       unknown-email OR bad-password (verify via lib/auth) → block unverified/
       disabled with specific 403s → create session row (refresh token raw +
       hashed per lib/auth/tokens) → signAccessToken(sub, role, sid) → return
       {user, accessToken, refreshToken}
-- [ ] T033 [US3] Implement `POST /api/auth/login` in controller + routes per
+- [x] T033 [US3] Implement `POST /api/auth/login` in controller + routes per
       contract with per-(email+IP) rate limiting; log
       `auth.login.success`/`auth.login.failed` events (no credentials in logs)
 

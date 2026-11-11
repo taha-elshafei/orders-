@@ -18,16 +18,33 @@ export class SlidingWindowRateLimiter {
 
   constructor(private readonly rule: RateLimitRule) {}
 
-  /** Returns true when the key may proceed, false when it is over the limit. */
-  check(key: string): boolean {
+  /** Timestamps for the key inside the current window (prunes expired ones). */
+  private windowHits(key: string): number[] {
     const now = (this.rule.now ?? Date.now)();
     const windowStart = now - this.rule.windowMs;
-    const timestamps = (this.hits.get(key) ?? []).filter((t) => t > windowStart);
+    return (this.hits.get(key) ?? []).filter((t) => t > windowStart);
+  }
+
+  /** Reports whether the key may proceed WITHOUT recording a hit. */
+  isAllowed(key: string): boolean {
+    return this.windowHits(key).length < this.rule.max;
+  }
+
+  /** Records a hit for the key (call after failed attempts). */
+  record(key: string): void {
+    const timestamps = this.windowHits(key);
+    timestamps.push((this.rule.now ?? Date.now)());
+    this.hits.set(key, timestamps);
+  }
+
+  /** Convenience: records a hit and reports whether the key may proceed. */
+  check(key: string): boolean {
+    const timestamps = this.windowHits(key);
     if (timestamps.length >= this.rule.max) {
       this.hits.set(key, timestamps);
       return false;
     }
-    timestamps.push(now);
+    timestamps.push((this.rule.now ?? Date.now)());
     this.hits.set(key, timestamps);
     return true;
   }

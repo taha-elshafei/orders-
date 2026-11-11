@@ -11,6 +11,7 @@ import { validationError } from '../../../lib/error/app-error.js';
 import {
   checkPasswordPolicy,
   hashPassword,
+  verifyPassword,
 } from '../../../lib/auth/password.js';
 import { generateOpaqueToken, hashToken } from '../../../lib/auth/tokens.js';
 import type { Mailer } from '../../../pkg/mailer/mailer.js';
@@ -20,10 +21,14 @@ import type { TokenPurpose } from './users.enums.js';
 import type { UsersRepository } from './users.repository.js';
 import {
   emailAlreadyUsed,
+  invalidCredentials,
+  emailNotVerified,
+  accountDisabled,
   tokenAlreadyUsed,
   tokenInvalidOrExpired,
 } from './users.errors.js';
 import { toPublicUser, type PublicUser, type User } from './user.entity.js';
+import { signAccessToken } from '../../../lib/auth/jwt.js';
 
 export type UsersServiceDeps = {
   config: AppConfig;
@@ -38,6 +43,17 @@ export type RegisterInput = {
   name: string;
   email: string;
   password: string;
+};
+
+export type LoginInput = {
+  email: string;
+  password: string;
+};
+
+export type LoginResult = {
+  user: PublicUser;
+  accessToken: string;
+  refreshToken: string;
 };
 
 /** Detects PostgreSQL unique-violation errors (race-safe duplicate emails). */
@@ -152,5 +168,37 @@ export class UsersService {
     });
     await this.deps.mailer.sendVerificationEmail(user, rawToken);
     return { sent: true };
+  }
+
+  /**
+   * US3: credential check is ALWAYS first and generic (unknown email and bad
+   * password are indistinguishable — FR-008); only after the password verifies
+   * do unverified/disabled blocks surface with their specific 403s. Success
+   * creates a session (new rotation family) and issues both tokens.
+   */
+  async login(input: LoginInput): Promise<LoginResult> {
+    const user = await this.deps.usersRepository.findByEmail(input.email);
+    if (!user) throw invalidCredentials();
+    const passwordOk = await verifyPassword(input.password, user.passwordHash);
+    if (!passwordOk) throw invalidCredentials();
+    if (user.emailVerifiedAt === null) throw emailNotVerified();
+    if (!user.isActive) throw accountDisabled();
+
+    const sessionId = randomUUID();
+    const rawRefreshToken = generateOpaqueToken();
+    await this.deps.sessionsRepository.create({
+      id: sessionId,
+      userId: user.id,
+      familyId: randomUUID(),
+      refreshTokenHash: hashToken(rawRefreshToken),
+      expiresAt: new Date(Date.now() + ttlToMs(this.deps.config.auth.refreshTokenTtl)),
+    });
+
+    const accessToken = await signAccessToken(
+      { sub: user.id, role: user.role, sid: sessionId },
+      this.deps.config.auth.jwtSecret,
+      this.deps.config.auth.accessTokenTtl,
+    );
+    return { user: toPublicUser(user), accessToken, refreshToken: rawRefreshToken };
   }
 }

@@ -57,3 +57,13 @@ export const resendVerificationSchema = z
   .strict();
 
 export type ResendVerificationInput = z.infer<typeof resendVerificationSchema>;
+
+/** POST /api/auth/login — format-only validation (policy checks are not for login). */
+export const loginSchema = z
+  .object({
+    email: emailField,
+    password: z.string().min(1, 'Password is required.'),
+  })
+  .strict();
+
+export type LoginBody = z.infer<typeof loginSchema>;

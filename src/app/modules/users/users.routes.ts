@@ -6,7 +6,7 @@
 import { Router } from 'express';
 import type { AppConfig } from '../../../lib/config/config.js';
 import type { Db } from '../../../lib/db/db.js';
-import { rateLimit } from '../../../lib/http/rate-limiter.js';
+import { rateLimit, SlidingWindowRateLimiter } from '../../../lib/http/rate-limiter.js';
 import { createMailer } from '../../../pkg/mailer/mailer.js';
 import { AuthTokensRepository } from './auth-tokens.repository.js';
 import { SessionsRepository } from './sessions.repository.js';
@@ -35,7 +35,11 @@ export function createUsersRouter(deps: UsersModuleDeps): Router {
     authTokensRepository,
     mailer,
   });
-  const usersController = new UsersController({ config: deps.config, usersService });
+  const usersController = new UsersController({
+    config: deps.config,
+    usersService,
+    loginLimiter: new SlidingWindowRateLimiter(deps.config.rate.login),
+  });
 
   // US1: POST /api/auth/register (rate-limited per IP — FR-014)
   router.post(
@@ -53,6 +57,10 @@ export function createUsersRouter(deps: UsersModuleDeps): Router {
     rateLimit({ ...deps.config.rate.generic, keyGenerator: (req) => req.ip ?? 'unknown' }),
     usersController.resendVerification,
   );
+
+  // US3: POST /api/auth/login (failure-threshold rate limiting inside the
+  // controller — only failed attempts count, keyed email+IP, FR-014)
+  router.post('/login', usersController.login);
 
   // Later story endpoints land here (verify T030, login T033, refresh T036,
   // forgot/reset T039, /me T042, /admin/ping T045).
