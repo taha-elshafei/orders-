@@ -7,7 +7,11 @@
 import type { Request, Response } from 'express';
 import type { AppConfig } from '../../../lib/config/config.js';
 import { parseBody } from '../../../lib/validation/validate.js';
-import { makeRegisterSchema } from './users.dto.js';
+import {
+  makeRegisterSchema,
+  resendVerificationSchema,
+  verifyEmailSchema,
+} from './users.dto.js';
 import type { UsersService } from './users.service.js';
 
 export type UsersControllerDeps = {
@@ -24,5 +28,21 @@ export class UsersController {
     const user = await this.deps.usersService.register(input);
     req.log.info({ userId: user.id }, 'auth.register');
     res.status(201).json({ user });
+  };
+
+  /** POST /api/auth/verify-email → 200 { verified: true } | 400 (contract) */
+  verifyEmail = async (req: Request, res: Response): Promise<void> => {
+    const input = parseBody(verifyEmailSchema, req.body);
+    await this.deps.usersService.verifyEmail(input.token);
+    req.log.info({ code: 'email_verified' }, 'auth.verify_email');
+    res.status(200).json({ verified: true });
+  };
+
+  /** POST /api/auth/resend-verification → always 202 { sent: true } (no leak) */
+  resendVerification = async (req: Request, res: Response): Promise<void> => {
+    const input = parseBody(resendVerificationSchema, req.body);
+    await this.deps.usersService.resendVerification(input.email);
+    req.log.info({ code: 'verification_resent' }, 'auth.resend_verification');
+    res.status(202).json({ sent: true });
   };
 }

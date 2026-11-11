@@ -4,6 +4,7 @@
  * Cross-module consumers must use this service's public methods (Principle I).
  */
 import { randomUUID } from 'node:crypto';
+import type { Knex } from 'knex';
 import type { AppConfig } from '../../../lib/config/config.js';
 import { ttlToMs } from '../../../lib/config/config.js';
 import { validationError } from '../../../lib/error/app-error.js';
@@ -15,12 +16,18 @@ import { generateOpaqueToken, hashToken } from '../../../lib/auth/tokens.js';
 import type { Mailer } from '../../../pkg/mailer/mailer.js';
 import type { AuthTokensRepository } from './auth-tokens.repository.js';
 import type { SessionsRepository } from './sessions.repository.js';
+import type { TokenPurpose } from './users.enums.js';
 import type { UsersRepository } from './users.repository.js';
-import { emailAlreadyUsed } from './users.errors.js';
+import {
+  emailAlreadyUsed,
+  tokenAlreadyUsed,
+  tokenInvalidOrExpired,
+} from './users.errors.js';
 import { toPublicUser, type PublicUser, type User } from './user.entity.js';
 
 export type UsersServiceDeps = {
   config: AppConfig;
+  db: Knex;
   usersRepository: UsersRepository;
   sessionsRepository: SessionsRepository;
   authTokensRepository: AuthTokensRepository;
@@ -94,5 +101,56 @@ export class UsersService {
     await this.deps.mailer.sendVerificationEmail(created, rawToken);
 
     return toPublicUser(created);
+  }
+
+  /**
+   * US2: consumes a single-use email-verification token. Distinguishes the
+   * three contract states: unknown → TOKEN_INVALID_OR_EXPIRED, used →
+   * TOKEN_ALREADY_USED, expired → TOKEN_INVALID_OR_EXPIRED. The state change
+   * (user verified) and token consumption are atomic in one transaction.
+   */
+  async verifyEmail(rawToken: string): Promise<{ verified: true }> {
+    const purpose: TokenPurpose = 'email_verification';
+    const tokenHash = hashToken(rawToken);
+
+    const anyToken = await this.deps.authTokensRepository.findAnyByHashAndPurpose(
+      tokenHash,
+      purpose,
+    );
+    if (!anyToken) throw tokenInvalidOrExpired();
+    if (anyToken.used_at !== null) throw tokenAlreadyUsed();
+
+    const validToken = await this.deps.authTokensRepository.findValidByHashAndPurpose(
+      tokenHash,
+      purpose,
+    );
+    if (!validToken) throw tokenInvalidOrExpired(); // exists but expired
+
+    await this.deps.db.transaction(async (trx) => {
+      await this.deps.usersRepository.markVerified(validToken.user_id, trx);
+      await this.deps.authTokensRepository.consume(validToken.id, trx);
+    });
+    return { verified: true };
+  }
+
+  /**
+   * US2: always-202 semantics (FR: no account-existence leak). Sends a fresh
+   * link ONLY for existing unverified accounts; issuing invalidates previous
+   * tokens (T019 issue()).
+   */
+  async resendVerification(email: string): Promise<{ sent: true }> {
+    const user = await this.deps.usersRepository.findByEmail(email);
+    if (user?.emailVerifiedAt !== null) return { sent: true };
+
+    const rawToken = generateOpaqueToken();
+    await this.deps.authTokensRepository.issue({
+      id: randomUUID(),
+      userId: user.id,
+      purpose: 'email_verification',
+      tokenHash: hashToken(rawToken),
+      expiresAt: new Date(Date.now() + ttlToMs(this.deps.config.auth.verifyTokenTtl)),
+    });
+    await this.deps.mailer.sendVerificationEmail(user, rawToken);
+    return { sent: true };
   }
 }

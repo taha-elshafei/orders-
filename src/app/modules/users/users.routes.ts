@@ -29,6 +29,7 @@ export function createUsersRouter(deps: UsersModuleDeps): Router {
   const mailer = createMailer(deps.config);
   const usersService = new UsersService({
     config: deps.config,
+    db: deps.db,
     usersRepository,
     sessionsRepository,
     authTokensRepository,
@@ -41,6 +42,16 @@ export function createUsersRouter(deps: UsersModuleDeps): Router {
     '/register',
     rateLimit({ ...deps.config.rate.generic, keyGenerator: (req) => req.ip ?? 'unknown' }),
     usersController.register,
+  );
+
+  // US2: POST /api/auth/verify-email (public — consuming the emailed link)
+  router.post('/verify-email', usersController.verifyEmail);
+
+  // US2: POST /api/auth/resend-verification (rate-limited — FR-014)
+  router.post(
+    '/resend-verification',
+    rateLimit({ ...deps.config.rate.generic, keyGenerator: (req) => req.ip ?? 'unknown' }),
+    usersController.resendVerification,
   );
 
   // Later story endpoints land here (verify T030, login T033, refresh T036,

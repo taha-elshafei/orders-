@@ -218,7 +218,7 @@ expired/used links get clear errors; resend works (rate-limited).
 
 ### Tests for User Story 2
 
-- [ ] T027 [P] [US2] Integration test email verification flows in
+- [x] T027 [P] [US2] Integration test email verification flows in
       `tests/integration/verify-email.spec.ts`: full register→verify→verify-again
       cycle; already-verified resend → 202 with "already verified" semantics
       (no new email); expired token path (fixture with past `expires_at`)
@@ -230,14 +230,14 @@ expired/used links get clear errors; resend works (rate-limited).
       window+max from config, throws 429 AUTH_RATE_LIMITED; exports
       `rateLimit({key, max, windowMs})` Express middleware factory; unit test
       in `tests/unit/rate-limiter.spec.ts` (uses injectable clock)
-- [ ] T029 [US2] Implement `verifyEmail(token)` + `resendVerification(email)` in
+- [x] T029 [US2] Implement `verifyEmail(token)` + `resendVerification(email)` in
       `src/app/modules/users/users.service.ts`: verifyEmail = find valid token
       (hash lookup, purpose, not used, not expired — else
       TOKEN_INVALID_OR_EXPIRED / TOKEN_ALREADY_USED) → transaction:
       markVerified + consume token; resendVerification = always-202 semantics
       (no account-existence leak), rate-limited, only issues when unverified
       (invalidates previous tokens per T019 `issue`)
-- [ ] T030 [US2] Implement `POST /api/auth/verify-email` and
+- [x] T030 [US2] Implement `POST /api/auth/verify-email` and
       `POST /api/auth/resend-verification` in controller + routes per contract
       (200/400 | always 202) with rate limiting on resend
 

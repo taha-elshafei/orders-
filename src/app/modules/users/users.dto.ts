@@ -9,6 +9,14 @@ import type { AppConfig } from '../../../lib/config/config.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Shared email field rule (trimmed, lower-cased, RFC-style ≤255). */
+const emailField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(255, 'Email must be at most 255 characters.')
+  .regex(EMAIL_PATTERN, 'Enter a valid email address.');
+
 export function makeRegisterSchema(config: AppConfig) {
   return z
     .object({
@@ -17,12 +25,7 @@ export function makeRegisterSchema(config: AppConfig) {
         .trim()
         .min(1, 'Name is required.')
         .max(120, 'Name must be at most 120 characters.'),
-      email: z
-        .string()
-        .trim()
-        .toLowerCase()
-        .max(255, 'Email must be at most 255 characters.')
-        .regex(EMAIL_PATTERN, 'Enter a valid email address.'),
+      email: emailField,
       password: z
         .string()
         .min(
@@ -36,3 +39,21 @@ export function makeRegisterSchema(config: AppConfig) {
 }
 
 export type RegisterInput = z.infer<ReturnType<typeof makeRegisterSchema>>;
+
+/** POST /api/auth/verify-email — the opaque token from the email link. */
+export const verifyEmailSchema = z
+  .object({
+    token: z.string().min(1, 'Token is required.'),
+  })
+  .strict();
+
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
+
+/** POST /api/auth/resend-verification — email is validated, existence is not leaked. */
+export const resendVerificationSchema = z
+  .object({
+    email: emailField,
+  })
+  .strict();
+
+export type ResendVerificationInput = z.infer<typeof resendVerificationSchema>;

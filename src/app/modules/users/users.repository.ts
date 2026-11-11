@@ -65,10 +65,11 @@ export class UsersRepository {
     return mapRow(row);
   }
 
-  async markVerified(id: string): Promise<User | null> {
-    const rows = (await this.db('users')
+  async markVerified(id: string, trx?: Knex.Transaction): Promise<User | null> {
+    const executor = trx ?? this.db;
+    const rows = (await executor('users')
       .where({ id })
-      .update({ email_verified_at: this.db.fn.now(), updated_at: this.db.fn.now() })
+      .update({ email_verified_at: executor.fn.now(), updated_at: executor.fn.now() })
       .returning('*')) as UserRow[];
     const row = rows[0];
     return row ? mapRow(row) : null;
