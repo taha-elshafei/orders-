@@ -68,10 +68,14 @@ export const loginSchema = z
 
 export type LoginBody = z.infer<typeof loginSchema>;
 
-/** POST /api/auth/refresh — the current opaque refresh token. */
+/**
+ * POST /api/auth/refresh — the current opaque refresh token. OPTIONAL in the
+ * body: browsers send it via the httpOnly cookie instead; the cookie and the
+ * body are interchangeable transports (cookie wins only when the body omits it).
+ */
 export const refreshSchema = z
   .object({
-    refreshToken: z.string().min(1, 'Refresh token is required.'),
+    refreshToken: z.string().min(1, 'Refresh token is required.').optional(),
   })
   .strict();
 

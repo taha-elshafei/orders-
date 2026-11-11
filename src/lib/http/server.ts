@@ -18,6 +18,34 @@ export function createApp(config: AppConfig, deps: AppDeps): Express {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '100kb' }));
 
+  // CORS (frontend prerequisite): manual, allow-list based (Principle VIII —
+  // no extra packages). For allow-listed origins only, the origin is echoed
+  // with `allow-credentials` so the SPA can send the httpOnly refresh cookie.
+  // Preflight OPTIONS always short-circuits with 204 (echoing nothing for
+  // disallowed origins).
+  app.use((req, res, next) => {
+    const origin = req.header('origin');
+    if (origin !== undefined && config.cors.origins.includes(origin)) {
+      res.setHeader('access-control-allow-origin', origin);
+      res.setHeader('access-control-allow-credentials', 'true');
+      res.setHeader('vary', 'Origin');
+    }
+    if (req.method === 'OPTIONS') {
+      res.setHeader(
+        'access-control-allow-methods',
+        'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+      );
+      res.setHeader(
+        'access-control-allow-headers',
+        'content-type,authorization,x-correlation-id',
+      );
+      res.setHeader('access-control-max-age', '600');
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
   // Correlation id middleware (Principle IX): pass through or generate,
   // always echoed on the response and bound to the request logger.
   app.use((req, res, next) => {

@@ -41,6 +41,8 @@ const envSchema = z.object({
   RATE_GENERIC_MAX: z.coerce.number().int().min(1).default(3),
   RATE_GENERIC_WINDOW_MS: z.coerce.number().int().min(1000).default(3_600_000),
 
+  CORS_ORIGINS: z.string().default('http://localhost:5173'),
+
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().optional(),
 });
@@ -76,6 +78,10 @@ export type AppConfig = {
   rate: {
     login: { max: number; windowMs: number };
     generic: { max: number; windowMs: number };
+  };
+  /** Browser origins allowed to call the API with credentials (CSV env). */
+  cors: {
+    origins: string[];
   };
   admin: {
     email?: string;
@@ -117,6 +123,11 @@ export function createConfig(env: NodeJS.ProcessEnv): AppConfig {
     rate: {
       login: { max: parsed.RATE_LOGIN_MAX, windowMs: parsed.RATE_LOGIN_WINDOW_MS },
       generic: { max: parsed.RATE_GENERIC_MAX, windowMs: parsed.RATE_GENERIC_WINDOW_MS },
+    },
+    cors: {
+      origins: parsed.CORS_ORIGINS.split(',')
+        .map((origin) => origin.trim())
+        .filter((origin) => origin.length > 0),
     },
     admin: {
       email: parsed.ADMIN_EMAIL,

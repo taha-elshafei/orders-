@@ -106,6 +106,14 @@ export class SessionsRepository {
     return row ? mapRow(row) : null;
   }
 
+  /** Revokes ONE session by id (logout — the current session only). */
+  async revokeById(id: string, reason: SessionRevokedReason): Promise<void> {
+    await this.db('sessions')
+      .where({ id })
+      .whereNull('revoked_at')
+      .update({ revoked_at: this.db.fn.now(), revoked_reason: reason });
+  }
+
   /** FR-011: revoke every session in a rotation family (replay response). */
   async revokeFamily(familyId: string, reason: SessionRevokedReason): Promise<void> {
     await this.db('sessions')

@@ -166,7 +166,10 @@ describe('POST /api/auth/refresh', () => {
   });
 
   it('rejects a malformed body with field details (400 VALIDATION_ERROR)', async () => {
-    const res = await request(app).post('/api/auth/refresh').send({});
+    // NOTE: an EMPTY body is no longer malformed — it means "cookie
+    // transport" (→ 401 SESSION_EXPIRED). A malformed body is a present but
+    // invalid refreshToken field.
+    const res = await request(app).post('/api/auth/refresh').send({ refreshToken: '' });
 
     expect(res.status).toBe(400);
     const body = res.body as ApiErrorBody;

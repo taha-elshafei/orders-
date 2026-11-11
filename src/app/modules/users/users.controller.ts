@@ -7,7 +7,13 @@
 import type { Request, Response } from 'express';
 import type { AppConfig } from '../../../lib/config/config.js';
 import { AppError, rateLimited } from '../../../lib/error/app-error.js';
+import { ttlToMs } from '../../../lib/config/config.js';
 import { tokenRequired } from '../../../lib/auth/guard.js';
+import {
+  clearRefreshCookie,
+  readRefreshCookie,
+  setRefreshCookie,
+} from '../../../lib/http/cookies.js';
 import type { SlidingWindowRateLimiter } from '../../../lib/http/rate-limiter.js';
 import { parseBody } from '../../../lib/validation/validate.js';
 import {
@@ -20,6 +26,7 @@ import {
   verifyEmailSchema,
 } from './users.dto.js';
 import type { UsersService } from './users.service.js';
+import { sessionExpired } from './users.errors.js';
 
 export type UsersControllerDeps = {
   config: AppConfig;
@@ -65,6 +72,9 @@ export class UsersController {
     if (!this.deps.loginLimiter.isAllowed(key)) throw rateLimited();
     try {
       const result = await this.deps.usersService.login(input);
+      // Browser transport: the refresh token ALSO lands in an httpOnly cookie
+      // (the JSON body keeps working for non-browser clients).
+      setRefreshCookie(res, result.refreshToken, ttlToMs(this.deps.config.auth.refreshTokenTtl));
       req.log.info({ userId: result.user.id }, 'auth.login.success');
       res.status(200).json(result);
     } catch (error) {
@@ -78,13 +88,29 @@ export class UsersController {
 
   /**
    * POST /api/auth/refresh → 200 { accessToken, refreshToken } | 401 (contract).
+   * Transport-agnostic: the refresh token comes from the body OR the httpOnly
+   * cookie (body wins when both are present). Neither → SESSION_EXPIRED.
    * The response carries ONLY the token pair — userId stays in logs.
    */
   refresh = async (req: Request, res: Response): Promise<void> => {
     const input = parseBody(refreshSchema, req.body);
-    const result = await this.deps.usersService.refresh(input.refreshToken);
+    const bodyToken = typeof input.refreshToken === 'string' ? input.refreshToken : null;
+    const rawToken = bodyToken ?? readRefreshCookie(req);
+    if (rawToken === null) throw sessionExpired();
+    const result = await this.deps.usersService.refresh(rawToken);
+    setRefreshCookie(res, result.refreshToken, ttlToMs(this.deps.config.auth.refreshTokenTtl));
     req.log.info({ userId: result.userId }, 'auth.refresh');
     res.status(200).json({ accessToken: result.accessToken, refreshToken: result.refreshToken });
+  };
+
+  /** POST /api/auth/logout → 204 + cleared cookie (guard-protected, current session only) */
+  logout = async (req: Request, res: Response): Promise<void> => {
+    const auth = req.auth;
+    if (!auth) throw tokenRequired();
+    await this.deps.usersService.logout(auth.sessionId);
+    clearRefreshCookie(res);
+    req.log.info({ userId: auth.userId }, 'auth.logout');
+    res.status(204).send();
   };
 
   /** POST /api/auth/forgot-password → always 202 { sent: true } (no leak) */

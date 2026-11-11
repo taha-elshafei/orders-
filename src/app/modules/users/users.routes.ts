@@ -95,6 +95,10 @@ export function createUsersRouter(deps: UsersModuleDeps): Router {
   // US6: GET /api/users/me (router is mounted at /api/users too)
   router.get('/me', requireAuthGuard, usersController.me);
 
+  // Logout: revokes the caller's CURRENT session (other devices stay signed
+  // in) and clears the refresh cookie. Auth first — no session, no logout.
+  router.post('/logout', requireAuthGuard, usersController.logout);
+
   // US7: GET /api/admin/ping — admin-only RBAC proof (mounted at /api/admin).
   // Auth first (401), THEN permission (403) — never the other way around.
   router.get('/ping', requireAuthGuard, requireRole('admin'), usersController.adminPing);

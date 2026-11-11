@@ -251,6 +251,15 @@ export class UsersService {
   }
 
   /**
+   * Logout: revokes ONLY the caller's current session (reason 'logout') so
+   * other devices stay signed in. The access token dies immediately through
+   * the guard's session re-check; the cookie is cleared by the controller.
+   */
+  async logout(sessionId: string): Promise<void> {
+    await this.deps.sessionsRepository.revokeById(sessionId, 'logout');
+  }
+
+  /**
    * US6: the caller's public user. The guard has already verified session and
    * user state; a null here means the user vanished mid-request (race) —
    * surfaced as SESSION_EXPIRED, never an empty 200.

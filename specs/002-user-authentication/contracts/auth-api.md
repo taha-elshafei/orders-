@@ -68,19 +68,35 @@ Request: `{ "email": "...", "password": "..." }`
   `{ "user": { "id": "<uuid>", "name": "...", "email": "...", "role": "customer" },
      "accessToken": "<jwt>", "refreshToken": "<opaque>" }`
   Access token TTL 15 min; refresh TTL 7 days (config).
+  **Cookie transport (browser SPA):** the refresh token is ALSO set as an
+  httpOnly cookie `orders_rt` (`HttpOnly; SameSite=Strict; Path=/api/auth;`
+  `Max-Age=REFRESH_TOKEN_TTL`). The JSON body keeps working for non-browser
+  clients.
 - `401 AUTH_INVALID_CREDENTIALS` — unknown email OR wrong password (identical).
 - `403 AUTH_EMAIL_NOT_VERIFIED` / `AUTH_ACCOUNT_DISABLED`.
 - `429 AUTH_RATE_LIMITED` — after failure threshold (5/15 min per email+IP).
 
 ### POST /api/auth/refresh — rotate session (public)
 
-Request: `{ "refreshToken": "<opaque>" }`
+Request: `{ "refreshToken": "<opaque>" }` **or cookie-only** — browsers may
+send just the `orders_rt` httpOnly cookie with an empty body. Body wins when
+both are present.
 
 - `200` → `{ "accessToken": "<jwt>", "refreshToken": "<new opaque>" }`
-  (rotation: old token dead; same `family_id`).
-- `401` code `SESSION_EXPIRED` — unknown/expired/revoked token.
+  (rotation: old token dead; same `family_id`) + the `orders_rt` cookie is
+  re-set with the new token.
+- `401` code `SESSION_EXPIRED` — unknown/expired/revoked token, **or neither
+  cookie nor body token provided**.
 - `401` code `SESSION_REUSE_DETECTED` — rotated token replayed; **entire
   `family_id` revoked**; user must log in again.
+
+### POST /api/auth/logout — revoke current session (access token required)
+
+- `204` → the caller's CURRENT session only is revoked (reason `logout`;
+  other devices stay signed in) and the `orders_rt` cookie is cleared.
+  The access token dies immediately (guard session re-check).
+- `401 AUTH_TOKEN_REQUIRED` (no token) / `AUTH_TOKEN_EXPIRED` /
+  `AUTH_TOKEN_INVALID` / `SESSION_EXPIRED`.
 
 ### POST /api/auth/forgot-password — request reset (public)
 
