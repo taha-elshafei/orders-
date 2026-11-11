@@ -169,10 +169,10 @@ works without any other story.
 
 > Write FIRST, ensure they FAIL before implementation (TDD gate, Principle VII)
 
-- [ ] T020 [P] [US1] Unit test password hashing roundtrip + weak-password
+- [x] T020 [P] [US1] Unit test password hashing roundtrip + weak-password
       policy rejection in `tests/unit/password.spec.ts` (scrypt verify true/false,
       policy rules from config)
-- [ ] T021 [P] [US1] Integration test registration success/duplicates/validation
+- [x] T021 [P] [US1] Integration test registration success/duplicates/validation
       in `tests/integration/register.spec.ts`: 201 with UUID + `emailVerified:
       false`; same email different case → 409 AUTH_EMAIL_ALREADY_USED; short
       password/bad email/missing name → 400 with `details[]`; `password_hash`
@@ -180,28 +180,28 @@ works without any other story.
 
 ### Implementation for User Story 1
 
-- [ ] T022 [US1] Create DTO schemas in `src/app/modules/users/users.dto.ts`:
+- [x] T022 [US1] Create DTO schemas in `src/app/modules/users/users.dto.ts`:
       registerSchema (name: trimmed non-empty ≤120; email: RFC-style ≤255,
       lower-cased transform; password: min `PASSWORD_MIN_LENGTH` ≥8, ≥1 letter
       +1 digit) — exact constraints quoted from data-model.md
-- [ ] T023 [US1] Implement mailer adapter in `src/pkg/mailer/mailer.ts`:
+- [x] T023 [US1] Implement mailer adapter in `src/pkg/mailer/mailer.ts`:
       Nodemailer transport selected by `MAIL_TRANSPORT` — `console` logs the
       full message (incl. link) via pino, `smtp` sends via SMTP env config;
       exported `sendVerificationEmail(user, token)` composing the link from
       config base URL
-- [ ] T024 [US1] Implement `register()` in
+- [x] T024 [US1] Implement `register()` in
       `src/app/modules/users/users.service.ts`: validate via DTO → check
       duplicate email (case-insensitive; race-safe by relying on the DB unique
       index → catch → AUTH_EMAIL_ALREADY_USED) → hashPassword → create user
       (role `customer`, unverified) → issue verification token (raw token only
       in memory/email) → send email → return public user. Also implement
       `password-policy` check helper used by registration AND reset (US5)
-- [ ] T025 [US1] Implement `POST /api/auth/register` in
+- [x] T025 [US1] Implement `POST /api/auth/register` in
       `src/app/modules/users/users.controller.ts` +
       `src/app/modules/users/users.routes.ts` per contract (201/400/409/429);
       log security event `auth.register` (correlationId, userId; never the
       password)
-- [ ] T026 [US1] Add registration rate limiting using
+- [x] T026 [US1] Add registration rate limiting using
       `src/lib/http/rate-limiter.ts` (T028): generic window on register route
 
 **Checkpoint**: Quickstart S1 step 1 works end-to-end; US1 tests pass.
@@ -225,7 +225,7 @@ expired/used links get clear errors; resend works (rate-limited).
 
 ### Implementation for User Story 2
 
-- [ ] T028 [P] [US2] Implement in-memory sliding-window rate limiter
+- [x] T028 [P] [US2] Implement in-memory sliding-window rate limiter
       `src/lib/http/rate-limiter.ts`: keyed counters (IP and/or email) with
       window+max from config, throws 429 AUTH_RATE_LIMITED; exports
       `rateLimit({key, max, windowMs})` Express middleware factory; unit test

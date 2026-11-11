@@ -10,7 +10,6 @@ import type { AppConfig } from '../config/config.js';
 import type { Db } from '../db/db.js';
 import { pingDb } from '../db/db.js';
 import { logger } from '../logger/logger.js';
-import { errorMiddleware } from './error-middleware.js';
 
 export type AppDeps = { db: Db };
 
@@ -43,8 +42,9 @@ export function createApp(config: AppConfig, deps: AppDeps): Express {
 
   // Feature modules mount here (users module in T018, more modules later).
 
-  // Centralized error handling must be registered LAST.
-  app.use(errorMiddleware);
+  // NOTE: the centralized error middleware is NOT registered here — it must
+  // be registered by the composition root AFTER all routers are mounted
+  // (Express only matches error handlers that appear AFTER the failing route).
 
   return app;
 }

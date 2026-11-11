@@ -1,13 +1,18 @@
 /**
- * Users module route wiring (T018). Endpoints are added per user story
- * (register T025, verify T030, login T033, refresh T036, reset T039,
- * /users/me T042, /admin/ping T045). The router is mounted at BOTH
- * /api/auth and /api/users by src/app/app.ts.
+ * Users module route wiring (T018) + endpoint composition. Controllers are
+ * thin; this is the module's composition root: repositories → service →
+ * controller → routes. Mounted at BOTH /api/auth and /api/users by src/app/app.ts.
  */
 import { Router } from 'express';
 import type { AppConfig } from '../../../lib/config/config.js';
 import type { Db } from '../../../lib/db/db.js';
+import { rateLimit } from '../../../lib/http/rate-limiter.js';
+import { createMailer } from '../../../pkg/mailer/mailer.js';
+import { AuthTokensRepository } from './auth-tokens.repository.js';
+import { SessionsRepository } from './sessions.repository.js';
+import { UsersController } from './users.controller.js';
 import { UsersRepository } from './users.repository.js';
+import { UsersService } from './users.service.js';
 
 export type UsersModuleDeps = {
   config: AppConfig;
@@ -16,11 +21,30 @@ export type UsersModuleDeps = {
 
 export function createUsersRouter(deps: UsersModuleDeps): Router {
   const router = Router();
-  // Data access is created once here and passed to per-story controllers.
-  const _usersRepository = new UsersRepository(deps.db);
-  void _usersRepository; // used by story-phase controllers (T025+)
 
-  // Endpoints land here per user story — see tasks.md Phase 3+.
+  // Module composition (single place — Principle I).
+  const usersRepository = new UsersRepository(deps.db);
+  const sessionsRepository = new SessionsRepository(deps.db);
+  const authTokensRepository = new AuthTokensRepository(deps.db);
+  const mailer = createMailer(deps.config);
+  const usersService = new UsersService({
+    config: deps.config,
+    usersRepository,
+    sessionsRepository,
+    authTokensRepository,
+    mailer,
+  });
+  const usersController = new UsersController({ config: deps.config, usersService });
+
+  // US1: POST /api/auth/register (rate-limited per IP — FR-014)
+  router.post(
+    '/register',
+    rateLimit({ ...deps.config.rate.generic, keyGenerator: (req) => req.ip ?? 'unknown' }),
+    usersController.register,
+  );
+
+  // Later story endpoints land here (verify T030, login T033, refresh T036,
+  // forgot/reset T039, /me T042, /admin/ping T045).
 
   return router;
 }

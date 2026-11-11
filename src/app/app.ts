@@ -5,6 +5,7 @@
 import type { Express } from 'express';
 import type { AppConfig } from '../lib/config/config.js';
 import type { Db } from '../lib/db/db.js';
+import { errorMiddleware } from '../lib/http/error-middleware.js';
 import { createApp } from '../lib/http/server.js';
 import { createUsersRouter } from './modules/users/users.routes.js';
 
@@ -13,5 +14,7 @@ export function createOrdersApp(config: AppConfig, deps: { db: Db }): Express {
   const usersRouter = createUsersRouter({ config, db: deps.db });
   app.use('/api/auth', usersRouter);
   app.use('/api/users', usersRouter);
+  // Error middleware LAST — after every router mount (Express error matching).
+  app.use(errorMiddleware);
   return app;
 }
