@@ -93,7 +93,10 @@ export class UsersController {
    * The response carries ONLY the token pair — userId stays in logs.
    */
   refresh = async (req: Request, res: Response): Promise<void> => {
-    const input = parseBody(refreshSchema, req.body);
+    // Express 5 leaves req.body UNDEFINED for a body-less POST (the browser's
+    // cookie-only refresh sends exactly that) — normalize before parsing so
+    // the optional refreshToken schema applies and the cookie fallback runs.
+    const input = parseBody(refreshSchema, req.body ?? {});
     const bodyToken = typeof input.refreshToken === 'string' ? input.refreshToken : null;
     const rawToken = bodyToken ?? readRefreshCookie(req);
     if (rawToken === null) throw sessionExpired();
