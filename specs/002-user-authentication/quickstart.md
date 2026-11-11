@@ -86,3 +86,22 @@ npm run lint ; npm run typecheck ; npm test ; npx knex migrate:latest --env test
 All scenarios S1–S6 pass manually **and** exist as automated integration tests
 (`tests/integration/*.spec.ts`), which is what CI runs. Fresh `migrate:latest`
 on `orders_test` before the suite must succeed (Principle IV).
+
+## Manual validation log (T049)
+
+**2026-11-11** — full run against `node dist/app/server.js` (real `orders`
+database, seeded admin via `npm run seed:admin`, server env overrides:
+`ACCESS_TOKEN_TTL=15s` for the S3.4 wait, `RATE_GENERIC_MAX=20` so one manual
+session fits under the register/forgot/reset windows).
+
+Result: **27/27 checks PASS** — every scenario S0–S6 above, including:
+
+- S1 register → verify → reuse → login (all exact codes)
+- S2 byte-identical 401 envelopes + 6th-attempt lockout (429)
+- S3 `/users/me` matrix, RBAC 403/401 ordering, 15s-TTL expiry
+- S4 rotation + replay detection + family-wide revocation
+- S5 no-leak 202s, full reset, old password + pre-reset refresh dead,
+  single-use token
+- S6 correlation ids on every response, zero password/refresh-token material
+  in the log (verification links in the dev log are the console transport's
+  documented dev behavior)

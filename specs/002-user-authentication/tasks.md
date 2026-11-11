@@ -414,21 +414,21 @@ AUTH_PERMISSION_DENIED; admin token → 200.
 
 **Purpose**: CI, documentation, and full-spec verification
 
-- [ ] T046 [P] Create CI pipeline `.github/workflows/ci.yml`: on push/PR —
+- [x] T046 [P] Create CI pipeline `.github/workflows/ci.yml`: on push/PR —
       `npm run lint`, `npm run typecheck`, start Postgres service (or use
       repository-configured service container), apply migrations to a fresh
       test database, run `npm test` (unit + integration); red pipeline = not done
-- [ ] T047 [P] Write root `README.md`: what the project is, setup from
+- [x] T047 [P] Write root `README.md`: what the project is, setup from
       quickstart.md, scripts table, feature/spec links (`specs/`), and a
       "Constitution" pointer to `.specify/memory/constitution.md`
-- [ ] T048 Security audit pass across `src/lib` + `src/app/modules/users`: grep
+- [x] T048 Security audit pass across `src/lib` + `src/app/modules/users`: grep
       for secret leakage in logs/errors (passwords/tokens redacted per FR-019,
       SC-006), confirm all auth failures use module error codes (FR set),
       confirm rate limiting covers login/register/resend/forgot (FR-014)
-- [ ] T049 Run the full quickstart.md validation S1–S6 manually against `npm
+- [x] T049 Run the full quickstart.md validation S1–S6 manually against `npm
       run dev` and record results in `specs/002-user-authentication/quickstart.md`
       notes; then run `npm test` — all green
-- [ ] T050 Final constitution compliance check: modular boundaries (no cross-
+- [x] T050 Final constitution compliance check: modular boundaries (no cross-
       module imports beyond public service interface), migrations apply cleanly
       on a fresh `orders_test`, UUIDs everywhere, backend-only validation
       intact; commit with message `feat(auth): user authentication & access (002)`
