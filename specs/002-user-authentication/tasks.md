@@ -65,67 +65,67 @@ before ANY user story work begins
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T005 Implement typed config loader in `src/lib/config/config.ts`: parse +
+- [x] T005 Implement typed config loader in `src/lib/config/config.ts`: parse +
       validate all `.env` keys from T003 via zod, expose typed `config` object,
       throw a clear fatal error on missing/invalid values at boot
-- [ ] T006 [P] Implement structured logger in `src/lib/logger/logger.ts`: pino
+- [x] T006 [P] Implement structured logger in `src/lib/logger/logger.ts`: pino
       instance (JSON output), redact list covering `password`,
       `passwordHash`, `accessToken`, `refreshToken`, `token`, `authorization`;
       export child-logger factory with `correlationId` binding
-- [ ] T007 [P] Implement error infrastructure in `src/lib/error/app-error.ts`:
+- [x] T007 [P] Implement error infrastructure in `src/lib/error/app-error.ts`:
       `AppError` base class with `code`, `httpStatus`, `details[]`; helper
       factories for the core codes from contracts/auth-api.md
       (`VALIDATION_ERROR` 400, `NOT_FOUND` 404, `AUTH_RATE_LIMITED` 429, …);
       module errors extend it
-- [ ] T008 Implement centralized error middleware in
+- [x] T008 Implement centralized error middleware in
       `src/lib/http/error-middleware.ts`: catches `AppError` → uniform error
       envelope `{ error: { code, message, details } }` per contract; catches
       unknown errors → 500 `INTERNAL_ERROR` (logged with stack, envelope hides
       internals); wires pino logger (no secrets — relies on T006 redaction)
-- [ ] T009 [P] Implement Knex setup in `src/lib/db/db.ts`: knex instance from
+- [x] T009 [P] Implement Knex setup in `src/lib/db/db.ts`: knex instance from
       `config` (per-env connection), SQLite-free strict PG client, exported
       `migrateLatest(db)` helper; register `knexfile.ts` at repo root for CLI
       use with `dev`/`test` environments pointing to `orders`/`orders_test`
-- [ ] T010 Create migration `migrations/20261111000001_create_users.ts` per
+- [x] T010 Create migration `migrations/20261111000001_create_users.ts` per
       data-model.md: `users` table — `id` uuid PK, `name` varchar(120) not
       null, `email` varchar(255) not null, `password_hash` text not null,
       `role` text not null check in ('customer','admin'),
       `email_verified_at` timestamptz null, `is_active` boolean not null
       default true, `created_at`/`updated_at` timestamptz not null; unique
       functional index on `lower(email)`
-- [ ] T011 [P] Create migration
+- [x] T011 [P] Create migration
       `migrations/20261111000002_create_sessions.ts`: `sessions` — `id` uuid PK,
       `user_id` uuid not null FK→users.id ON DELETE RESTRICT (indexed),
       `family_id` uuid not null (indexed), `refresh_token_hash` text not null
       unique, `expires_at` timestamptz not null, `revoked_at` timestamptz null,
       `created_at`/`last_used_at` timestamptz not null
-- [ ] T012 [P] Create migration
+- [x] T012 [P] Create migration
       `migrations/20261111000003_create_auth_tokens.ts`: `auth_tokens` — `id`
       uuid PK, `user_id` uuid not null FK→users.id ON DELETE RESTRICT
       (indexed), `purpose` text not null check in
       ('email_verification','password_reset'), `token_hash` text not null
       unique, `expires_at` timestamptz not null, `used_at` timestamptz null
-- [ ] T013 [P] Implement zod validation helper in
+- [x] T013 [P] Implement zod validation helper in
       `src/lib/validation/validate.ts`: `parseBody(schema, body)` → typed value
       or throws 400 `VALIDATION_ERROR` AppError with
       `details[{field, message}]` from zod issues (server-side only, Principle V)
-- [ ] T014 Implement HTTP server factory in `src/lib/http/server.ts`: creates
+- [x] T014 Implement HTTP server factory in `src/lib/http/server.ts`: creates
       Express app, JSON body parsing with size limit, correlation-id middleware
       (reads `x-correlation-id` or generates UUID, echoes on response, exposes
       to logger), mounts `/api/health` → `200 { "status": "ok" }`, mounts
       error middleware last; export `createApp(config)` for tests (supertest)
       and `src/app/app.ts` composing it
-- [ ] T015 Implement auth primitives in `src/lib/auth/password.ts` (scrypt via
+- [x] T015 Implement auth primitives in `src/lib/auth/password.ts` (scrypt via
       node:crypto: `hashPassword(plain)` → `salt:hash` hex string,
       `verifyPassword(plain, stored)` constant-time compare) and
       `src/lib/auth/jwt.ts` (jose HS256: `signAccessToken({sub, role, sid})`,
       `verifyAccessToken(token)` → claims or typed AUTH_TOKEN_EXPIRED/
       AUTH_TOKEN_INVALID errors; TTLs from config)
-- [ ] T016 [P] Implement opaque token utility in `src/lib/auth/tokens.ts`:
+- [x] T016 [P] Implement opaque token utility in `src/lib/auth/tokens.ts`:
       `generateOpaqueToken()` (crypto.randomBytes, base64url), `hashToken()`
       (SHA-256 hex) — used for refresh/verification/reset tokens; raw token
       exists only in memory/email, only its hash is persisted
-- [ ] T017 Implement users module data layer: `src/app/modules/users/user.entity.ts`
+- [x] T017 Implement users module data layer: `src/app/modules/users/user.entity.ts`
       (User type: id, name, email, passwordHash, role, emailVerifiedAt,
       isActive, createdAt; `toPublicUser()` mapper that never exposes
       passwordHash), `src/app/modules/users/users.enums.ts` (`Role` =
@@ -133,7 +133,7 @@ before ANY user story work begins
       `src/app/modules/users/users.repository.ts` (Knex: `findById`, `findByEmail`
       (case-insensitive via lower()), `create`, `markVerified`, `setPassword`,
       `deactivate` — all returning mapped entities)
-- [ ] T018 Create module routes skeleton `src/app/modules/users/users.routes.ts`
+- [x] T018 Create module routes skeleton `src/app/modules/users/users.routes.ts`
       mounting at `/api/auth` and `/api/users`, plus
       `src/app/modules/users/users.errors.ts` with module error codes from the
       contract (AUTH_INVALID_CREDENTIALS, AUTH_EMAIL_ALREADY_USED,
@@ -142,7 +142,7 @@ before ANY user story work begins
       TOKEN_ALREADY_USED, TOKEN_INVALID_OR_EXPIRED, SESSION_EXPIRED,
       SESSION_REUSE_DETECTED) as typed AppError factories; wire module into
       `src/app/app.ts` and boot from `src/app/server.ts`
-- [ ] T019 Implement sessions + auth-tokens repositories:
+- [x] T019 Implement sessions + auth-tokens repositories:
       `src/app/modules/users/sessions.repository.ts` (`create` (new family),
       `rotate` (same family, new hash/expires/last_used), `findValidByHash`,
       `revokeFamily`, `revokeAllForUser`) and
