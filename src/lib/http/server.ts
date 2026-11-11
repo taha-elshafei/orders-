@@ -28,6 +28,9 @@ export function createApp(config: AppConfig, deps: AppDeps): Express {
     if (origin !== undefined && config.cors.origins.includes(origin)) {
       res.setHeader('access-control-allow-origin', origin);
       res.setHeader('access-control-allow-credentials', 'true');
+      // JS-visible response headers (S5.4): the SPA reads the correlation id
+      // to display a support reference on error states.
+      res.setHeader('access-control-expose-headers', 'x-correlation-id');
       res.setHeader('vary', 'Origin');
     }
     if (req.method === 'OPTIONS') {
