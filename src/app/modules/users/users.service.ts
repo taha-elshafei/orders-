@@ -20,10 +20,12 @@ import type { SessionsRepository } from './sessions.repository.js';
 import type { TokenPurpose } from './users.enums.js';
 import type { UsersRepository } from './users.repository.js';
 import {
-  emailAlreadyUsed,
-  invalidCredentials,
-  emailNotVerified,
   accountDisabled,
+  emailAlreadyUsed,
+  emailNotVerified,
+  invalidCredentials,
+  sessionExpired,
+  sessionReuseDetected,
   tokenAlreadyUsed,
   tokenInvalidOrExpired,
 } from './users.errors.js';
@@ -54,6 +56,12 @@ export type LoginResult = {
   user: PublicUser;
   accessToken: string;
   refreshToken: string;
+};
+
+export type RefreshResult = {
+  accessToken: string;
+  refreshToken: string;
+  userId: string;
 };
 
 /** Detects PostgreSQL unique-violation errors (race-safe duplicate emails). */
@@ -200,5 +208,45 @@ export class UsersService {
       this.deps.config.auth.accessTokenTtl,
     );
     return { user: toPublicUser(user), accessToken, refreshToken: rawRefreshToken };
+  }
+
+  /**
+   * US4: rotate a session. Valid token → new generation in the SAME family
+   * (old row marked 'rotated'). Presenting an already-ROTATED token is theft
+   * evidence → the entire family is revoked and SESSION_REUSE_DETECTED fires.
+   * Tokens swept by family/user revocation are NOT replays — they surface as
+   * plain SESSION_EXPIRED. Unknown/expired → SESSION_EXPIRED.
+   */
+  async refresh(rawRefreshToken: string): Promise<RefreshResult> {
+    const tokenHash = hashToken(rawRefreshToken);
+
+    const session = await this.deps.sessionsRepository.findValidByHash(tokenHash);
+    if (session) {
+      const user = await this.deps.usersRepository.findById(session.user_id);
+      if (!user?.isActive) throw sessionExpired();
+
+      const newSessionId = randomUUID();
+      const rawRefreshToken = generateOpaqueToken();
+      const rotated = await this.deps.sessionsRepository.rotate(session, {
+        id: newSessionId,
+        refreshTokenHash: hashToken(rawRefreshToken),
+        expiresAt: new Date(Date.now() + ttlToMs(this.deps.config.auth.refreshTokenTtl)),
+      });
+
+      const accessToken = await signAccessToken(
+        { sub: user.id, role: user.role, sid: rotated.id },
+        this.deps.config.auth.jwtSecret,
+        this.deps.config.auth.accessTokenTtl,
+      );
+      return { accessToken, refreshToken: rawRefreshToken, userId: user.id };
+    }
+
+    // Replay detection: the hash belongs to an already-rotated generation.
+    const replayed = await this.deps.sessionsRepository.findRevokedByHash(tokenHash);
+    if (replayed?.revoked_reason === 'rotated') {
+      await this.deps.sessionsRepository.revokeFamily(replayed.family_id, 'reuse');
+      throw sessionReuseDetected();
+    }
+    throw sessionExpired();
   }
 }

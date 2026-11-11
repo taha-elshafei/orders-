@@ -290,7 +290,7 @@ SESSION_REUSE_DETECTED and the NEW token also dies (family revoked).
 
 ### Tests for User Story 4
 
-- [ ] T034 [P] [US4] Integration test refresh flows in
+- [x] T034 [P] [US4] Integration test refresh flows in
       `tests/integration/refresh.spec.ts`: rotate (old dead, new works); replay
       old after rotation → 401 SESSION_REUSE_DETECTED + new token also rejected
       (401 SESSION_EXPIRED); expired refresh (fixture) → 401 SESSION_EXPIRED;
@@ -298,14 +298,14 @@ SESSION_REUSE_DETECTED and the NEW token also dies (family revoked).
 
 ### Implementation for User Story 4
 
-- [ ] T035 [US4] Implement `refresh(refreshToken)` in
+- [x] T035 [US4] Implement `refresh(refreshToken)` in
       `src/app/modules/users/users.service.ts`: hash lookup via
       sessions.repository.findValidByHash → branch: hash not found but
       family had a prior rotation (replay) → revokeFamily +
       SESSION_REUSE_DETECTED; invalid/expired → SESSION_EXPIRED; else rotate
       (new raw+hash, bump last_used_at, new access token sign with stored
       user's current role/state re-checked — disabled user ⇒ SESSION_EXPIRED)
-- [ ] T036 [US4] Implement `POST /api/auth/refresh` in controller + routes per
+- [x] T036 [US4] Implement `POST /api/auth/refresh` in controller + routes per
       contract (200 | 401 SESSION_EXPIRED | 401 SESSION_REUSE_DETECTED); log
       `auth.refresh.rotated` / `auth.refresh.replay_detected` security events
 

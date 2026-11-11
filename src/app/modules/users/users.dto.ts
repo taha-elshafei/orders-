@@ -67,3 +67,12 @@ export const loginSchema = z
   .strict();
 
 export type LoginBody = z.infer<typeof loginSchema>;
+
+/** POST /api/auth/refresh — the current opaque refresh token. */
+export const refreshSchema = z
+  .object({
+    refreshToken: z.string().min(1, 'Refresh token is required.'),
+  })
+  .strict();
+
+export type RefreshBody = z.infer<typeof refreshSchema>;

@@ -12,6 +12,7 @@ import { parseBody } from '../../../lib/validation/validate.js';
 import {
   loginSchema,
   makeRegisterSchema,
+  refreshSchema,
   resendVerificationSchema,
   verifyEmailSchema,
 } from './users.dto.js';
@@ -70,5 +71,16 @@ export class UsersController {
       req.log.warn({ code: 'login_failed' }, 'auth.login.failed');
       throw error;
     }
+  };
+
+  /**
+   * POST /api/auth/refresh → 200 { accessToken, refreshToken } | 401 (contract).
+   * The response carries ONLY the token pair — userId stays in logs.
+   */
+  refresh = async (req: Request, res: Response): Promise<void> => {
+    const input = parseBody(refreshSchema, req.body);
+    const result = await this.deps.usersService.refresh(input.refreshToken);
+    req.log.info({ userId: result.userId }, 'auth.refresh');
+    res.status(200).json({ accessToken: result.accessToken, refreshToken: result.refreshToken });
   };
 }

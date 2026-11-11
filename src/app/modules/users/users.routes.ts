@@ -62,6 +62,10 @@ export function createUsersRouter(deps: UsersModuleDeps): Router {
   // controller — only failed attempts count, keyed email+IP, FR-014)
   router.post('/login', usersController.login);
 
+  // US4: POST /api/auth/refresh (rotation; no rate limit per contract —
+  // replays are handled by family-wide revocation, not 429s)
+  router.post('/refresh', usersController.refresh);
+
   // Later story endpoints land here (verify T030, login T033, refresh T036,
   // forgot/reset T039, /me T042, /admin/ping T045).
 
