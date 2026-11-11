@@ -25,3 +25,6 @@ Thumbs.db
 *.swp
 .vscode/
 .idea/
+
+# Nested frontend repo (separate git repository)
+OrdersWeb/
