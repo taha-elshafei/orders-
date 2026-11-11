@@ -105,10 +105,15 @@ export class SessionsRepository {
   }
 
   /** FR-013: revoke every session of a user (password reset). */
-  async revokeAllForUser(userId: string, reason: SessionRevokedReason): Promise<void> {
-    await this.db('sessions')
+  async revokeAllForUser(
+    userId: string,
+    reason: SessionRevokedReason,
+    trx?: Knex.Transaction,
+  ): Promise<void> {
+    const executor = trx ?? this.db;
+    await executor('sessions')
       .where({ user_id: userId })
       .whereNull('revoked_at')
-      .update({ revoked_at: this.db.fn.now(), revoked_reason: reason });
+      .update({ revoked_at: executor.fn.now(), revoked_reason: reason });
   }
 }

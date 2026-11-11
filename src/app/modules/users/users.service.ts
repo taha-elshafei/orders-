@@ -249,4 +249,67 @@ export class UsersService {
     }
     throw sessionExpired();
   }
+
+  /**
+   * US5: always-202 semantics (no account-existence leak). Issues a reset
+   * token ONLY for existing VERIFIED accounts (an unverified account cannot
+   * log in, so a password reset would be meaningless — and an attack vector).
+   */
+  async forgotPassword(email: string): Promise<{ sent: true }> {
+    const user = await this.deps.usersRepository.findByEmail(email);
+    if (user === null) return { sent: true };
+    if (user.emailVerifiedAt === null) return { sent: true };
+
+    const rawToken = generateOpaqueToken();
+    await this.deps.authTokensRepository.issue({
+      id: randomUUID(),
+      userId: user.id,
+      purpose: 'password_reset',
+      tokenHash: hashToken(rawToken),
+      expiresAt: new Date(Date.now() + ttlToMs(this.deps.config.auth.resetTokenTtl)),
+    });
+    await this.deps.mailer.sendPasswordResetEmail(user, rawToken);
+    return { sent: true };
+  }
+
+  /**
+   * US5: consume a single-use reset token and set the new password. The state
+   * change (password), user-wide session revocation, and token consumption
+   * are atomic — a stolen session dies the moment the password changes.
+   */
+  async resetPassword(rawToken: string, newPassword: string): Promise<{ reset: true }> {
+    const violations = checkPasswordPolicy(
+      newPassword,
+      this.deps.config.auth.passwordMinLength,
+    );
+    if (violations.length > 0) {
+      throw validationError(violations.map((message) => ({ field: 'password', message })));
+    }
+
+    const purpose: TokenPurpose = 'password_reset';
+    const tokenHash = hashToken(rawToken);
+    const anyToken = await this.deps.authTokensRepository.findAnyByHashAndPurpose(
+      tokenHash,
+      purpose,
+    );
+    if (!anyToken) throw tokenInvalidOrExpired();
+    if (anyToken.used_at !== null) throw tokenAlreadyUsed();
+    const validToken = await this.deps.authTokensRepository.findValidByHashAndPurpose(
+      tokenHash,
+      purpose,
+    );
+    if (!validToken) throw tokenInvalidOrExpired(); // exists but expired
+
+    const passwordHash = await hashPassword(newPassword);
+    await this.deps.db.transaction(async (trx) => {
+      await this.deps.usersRepository.setPassword(validToken.user_id, passwordHash, trx);
+      await this.deps.sessionsRepository.revokeAllForUser(
+        validToken.user_id,
+        'password_reset',
+        trx,
+      );
+      await this.deps.authTokensRepository.consume(validToken.id, trx);
+    });
+    return { reset: true };
+  }
 }

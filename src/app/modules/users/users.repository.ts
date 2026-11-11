@@ -75,10 +75,11 @@ export class UsersRepository {
     return row ? mapRow(row) : null;
   }
 
-  async setPassword(id: string, passwordHash: string): Promise<User | null> {
-    const rows = (await this.db('users')
+  async setPassword(id: string, passwordHash: string, trx?: Knex.Transaction): Promise<User | null> {
+    const executor = trx ?? this.db;
+    const rows = (await executor('users')
       .where({ id })
-      .update({ password_hash: passwordHash, updated_at: this.db.fn.now() })
+      .update({ password_hash: passwordHash, updated_at: executor.fn.now() })
       .returning('*')) as UserRow[];
     const row = rows[0];
     return row ? mapRow(row) : null;

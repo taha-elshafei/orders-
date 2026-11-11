@@ -76,3 +76,22 @@ export const refreshSchema = z
   .strict();
 
 export type RefreshBody = z.infer<typeof refreshSchema>;
+
+/** POST /api/auth/forgot-password — email validated, existence never leaked. */
+export const forgotPasswordSchema = z
+  .object({
+    email: emailField,
+  })
+  .strict();
+
+export type ForgotPasswordBody = z.infer<typeof forgotPasswordSchema>;
+
+/** POST /api/auth/reset-password — policy detail checks live in the service. */
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().min(1, 'Token is required.'),
+    password: z.string().min(1, 'Password is required.'),
+  })
+  .strict();
+
+export type ResetPasswordBody = z.infer<typeof resetPasswordSchema>;

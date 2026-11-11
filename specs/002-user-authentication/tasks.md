@@ -323,7 +323,7 @@ registered; valid token + new password → 200, old sessions dead, token consume
 
 ### Tests for User Story 5
 
-- [ ] T037 [P] [US5] Integration test password reset flows in
+- [x] T037 [P] [US5] Integration test password reset flows in
       `tests/integration/reset-password.spec.ts`: registered vs unregistered
       email → identical 202 envelope; full reset → login with new password
       works, old refresh token dead (401), old access token rejected via
@@ -332,7 +332,7 @@ registered; valid token + new password → 200, old sessions dead, token consume
 
 ### Implementation for User Story 5
 
-- [ ] T038 [US5] Implement `forgotPassword(email)` +
+- [x] T038 [US5] Implement `forgotPassword(email)` +
       `resetPassword(token, newPassword)` in
       `src/app/modules/users/users.service.ts`: forgot = always-202, issue
       reset token only for existing verified accounts (email never leaked);
@@ -340,7 +340,7 @@ registered; valid token + new password → 200, old sessions dead, token consume
       new password → setPassword + revokeAllForUser + consume token in one
       transaction; reuse mailer for the reset email (add
       `sendPasswordResetEmail(user, token)` in `src/pkg/mailer/mailer.ts`)
-- [ ] T039 [US5] Implement `POST /api/auth/forgot-password` and
+- [x] T039 [US5] Implement `POST /api/auth/forgot-password` and
       `POST /api/auth/reset-password` in controller + routes per contract with
       generic rate limiting; log `auth.password_reset.requested/completed`
 

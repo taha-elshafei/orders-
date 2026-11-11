@@ -10,10 +10,12 @@ import { AppError, rateLimited } from '../../../lib/error/app-error.js';
 import type { SlidingWindowRateLimiter } from '../../../lib/http/rate-limiter.js';
 import { parseBody } from '../../../lib/validation/validate.js';
 import {
+  forgotPasswordSchema,
   loginSchema,
   makeRegisterSchema,
   refreshSchema,
   resendVerificationSchema,
+  resetPasswordSchema,
   verifyEmailSchema,
 } from './users.dto.js';
 import type { UsersService } from './users.service.js';
@@ -82,5 +84,21 @@ export class UsersController {
     const result = await this.deps.usersService.refresh(input.refreshToken);
     req.log.info({ userId: result.userId }, 'auth.refresh');
     res.status(200).json({ accessToken: result.accessToken, refreshToken: result.refreshToken });
+  };
+
+  /** POST /api/auth/forgot-password → always 202 { sent: true } (no leak) */
+  forgotPassword = async (req: Request, res: Response): Promise<void> => {
+    const input = parseBody(forgotPasswordSchema, req.body);
+    await this.deps.usersService.forgotPassword(input.email);
+    req.log.info({ code: 'reset_requested' }, 'auth.password_reset.requested');
+    res.status(202).json({ sent: true });
+  };
+
+  /** POST /api/auth/reset-password → 200 { reset: true } | 400 (contract) */
+  resetPassword = async (req: Request, res: Response): Promise<void> => {
+    const input = parseBody(resetPasswordSchema, req.body);
+    const result = await this.deps.usersService.resetPassword(input.token, input.password);
+    req.log.info({ code: 'reset_completed' }, 'auth.password_reset.completed');
+    res.status(200).json({ reset: result.reset });
   };
 }

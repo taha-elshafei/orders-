@@ -66,6 +66,20 @@ export function createUsersRouter(deps: UsersModuleDeps): Router {
   // replays are handled by family-wide revocation, not 429s)
   router.post('/refresh', usersController.refresh);
 
+  // US5: POST /api/auth/forgot-password (rate-limited — FR-014)
+  router.post(
+    '/forgot-password',
+    rateLimit({ ...deps.config.rate.generic, keyGenerator: (req) => req.ip ?? 'unknown' }),
+    usersController.forgotPassword,
+  );
+
+  // US5: POST /api/auth/reset-password (rate-limited — FR-014)
+  router.post(
+    '/reset-password',
+    rateLimit({ ...deps.config.rate.generic, keyGenerator: (req) => req.ip ?? 'unknown' }),
+    usersController.resetPassword,
+  );
+
   // Later story endpoints land here (verify T030, login T033, refresh T036,
   // forgot/reset T039, /me T042, /admin/ping T045).
 
