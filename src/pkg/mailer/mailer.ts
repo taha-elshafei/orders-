@@ -38,6 +38,9 @@ export function createMailer(config: AppConfig): Mailer {
     if (!smtp) {
       // Dev console transport: the link must be visible in the log (quickstart S1/S5).
       logger.info({ to, subject, link }, 'mail.sent_via_console_transport');
+      // Plain-text line so managed-log viewers (Railway, Render) that collapse
+      // JSON attributes still show the URL verbatim for easy copy/paste.
+      if (link) process.stdout.write(`VERIFY_LINK ${link}\n`);
       return;
     }
     await smtp.sendMail({ from: config.mail.from, to, subject, html });
