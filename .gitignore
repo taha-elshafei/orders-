@@ -28,3 +28,8 @@ Thumbs.db
 
 # Nested frontend repo (separate git repository)
 OrdersWeb/
+
+# Agent skills & AI working files (local only — never committed)
+.agents/
+MEMORY.md
+skills-lock.json
