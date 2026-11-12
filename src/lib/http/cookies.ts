@@ -8,6 +8,7 @@
  * Express provides `res.cookie`/`res.clearCookie` natively — no extra package.
  */
 import type { Request, Response } from 'express';
+import { config } from '../config/config.js';
 
 /** Cookie name carrying the opaque refresh token (contract: auth-api.md). */
 export const REFRESH_COOKIE = 'orders_rt';
@@ -37,14 +38,21 @@ export function readRefreshCookie(req: Request): string | null {
 }
 
 /**
- * Sets the refresh cookie: httpOnly + SameSite=Strict (CSRF-resistant), scoped
- * to /api/auth, and matching the refresh-token TTL so browser and DB expiry
- * agree. Rotation re-sets it; logout clears it.
+ * Sets the refresh cookie: httpOnly, scoped to /api/auth, and matching the
+ * refresh-token TTL so browser and DB expiry agree. Rotation re-sets it;
+ * logout clears it.
+ *
+ * Site context decides the attributes: local dev runs the SPA and API on the
+ * same site (localhost), so SameSite=Strict is both safe and strongest. The
+ * deployed stack is cross-site by design (web on Vercel, API on Railway) and
+ * cross-site cookies REQUIRE SameSite=None + Secure — the browser drops
+ * anything else, and sessions would die on every reload.
  */
 export function setRefreshCookie(res: Response, token: string, maxAgeMs: number): void {
   res.cookie(REFRESH_COOKIE, token, {
     httpOnly: true,
-    sameSite: 'strict',
+    sameSite: config.env === 'production' ? 'none' : 'strict',
+    secure: config.env === 'production',
     path: REFRESH_COOKIE_PATH,
     maxAge: maxAgeMs,
   });
@@ -54,7 +62,8 @@ export function setRefreshCookie(res: Response, token: string, maxAgeMs: number)
 export function clearRefreshCookie(res: Response): void {
   res.clearCookie(REFRESH_COOKIE, {
     httpOnly: true,
-    sameSite: 'strict',
+    sameSite: config.env === 'production' ? 'none' : 'strict',
+    secure: config.env === 'production',
     path: REFRESH_COOKIE_PATH,
   });
 }
