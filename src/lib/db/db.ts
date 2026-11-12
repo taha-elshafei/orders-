@@ -16,6 +16,10 @@ export function createDb(config: AppConfig): Db {
       user: config.db.user,
       password: config.db.password,
       database: config.db.name,
+      // TLS for managed providers (Aiven requires it). Certificates from those
+      // providers are not in Node's trust store, so verification is skipped —
+      // the connection is still encrypted.
+      ssl: config.db.ssl ? { rejectUnauthorized: false } : undefined,
     },
     pool: { min: 0, max: 10 },
     migrations: {

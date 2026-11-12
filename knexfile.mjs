@@ -2,12 +2,15 @@
 // The project's own runner is `npm run migrate` (src/lib/db/migrate.ts).
 import 'dotenv/config';
 
+const ssl = process.env.DB_SSL === 'true' ? { rejectUnauthorized: false } : undefined;
+
 const connection = {
   host: process.env.DB_HOST ?? '127.0.0.1',
   port: Number(process.env.DB_PORT ?? 5432),
   user: process.env.DB_USER ?? 'postgres',
   password: process.env.DB_PASSWORD ?? '',
   database: process.env.DB_NAME ?? 'orders',
+  ssl,
 };
 
 export default {

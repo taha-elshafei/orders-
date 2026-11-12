@@ -18,6 +18,8 @@ const envSchema = z.object({
   DB_USER: z.string().min(1).default('postgres'),
   DB_PASSWORD: z.string().default(''),
   DB_NAME: z.string().min(1).default('orders'),
+  // Managed Postgres providers (e.g. Aiven) require TLS connections.
+  DB_SSL: z.enum(['true', 'false']).default('false'),
 
   JWT_SECRET: z
     .string()
@@ -58,6 +60,7 @@ export type AppConfig = {
     user: string;
     password: string;
     name: string;
+    ssl: boolean;
   };
   auth: {
     jwtSecret: string;
@@ -103,6 +106,7 @@ export function createConfig(env: NodeJS.ProcessEnv): AppConfig {
       user: parsed.DB_USER,
       password: parsed.DB_PASSWORD,
       name: parsed.DB_NAME,
+      ssl: parsed.DB_SSL === 'true',
     },
     auth: {
       jwtSecret: parsed.JWT_SECRET,
