@@ -33,5 +33,7 @@
 
 - All items pass on first validation iteration (2026-11-11).
 - Deliberate scope boundaries documented under Assumptions: anonymous browsing,
-  seeded content, EGP pricing, English-only text, no pagination, no item modifiers.
+  seeded content, EGP pricing, English-only text, no item modifiers.
+- Pagination IS in scope (FR-012) — an earlier version of this note said
+  "no pagination"; corrected 2026-11-17 during /speckit-plan.
 - Ready for `/speckit-clarify` (optional) or `/speckit-plan`.
