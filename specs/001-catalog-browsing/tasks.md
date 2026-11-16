@@ -56,17 +56,17 @@ search → US4 dish details) so each story ships and validates independently.
 
 > Write FIRST, confirm FAIL before implementing
 
-- [ ] T008 [P] [US1] Repository test `tests/unit/catalog/catalog.repository.spec.ts`: listRestaurants returns only `is_active` rows ordered by name, correct page/pageSize/total, page beyond last = empty items, pageSize clamped to 20 default / 50 max
-- [ ] T009 [P] [US1] Integration test `tests/integration/catalog/restaurants-list.spec.ts`: `GET /api/restaurants` → 200 `{restaurants, page, pageSize, total}` per contract; inactive restaurant absent; `?page=2&pageSize=1` clamps/paginates correctly; anonymous (no auth header)
+- [X] T008 [P] [US1] Repository test `tests/unit/catalog/catalog.repository.spec.ts`: listRestaurants returns only `is_active` rows ordered by name, correct page/pageSize/total, page beyond last = empty items, pageSize clamped to 20 default / 50 max
+- [X] T009 [P] [US1] Integration test `tests/integration/catalog/restaurants-list.spec.ts`: `GET /api/restaurants` → 200 `{restaurants, page, pageSize, total}` per contract; inactive restaurant absent; `?page=2&pageSize=1` clamps/paginates correctly; anonymous (no auth header)
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] Implement `listRestaurants(params)` in `src/app/modules/catalog/catalog.repository.ts` (WHERE is_active, ORDER BY name, LIMIT/OFFSET from T006 helpers, COUNT for total)
-- [ ] T011 [US1] Implement `CatalogService.listRestaurants` in `src/app/modules/catalog/catalog.service.ts` (pure orchestration; no HTTP knowledge)
-- [ ] T012 [US1] Implement `GET /api/restaurants` in `src/app/modules/catalog/catalog.controller.ts` + `catalog.routes.ts` (public route — NO guard) and mount the router in `src/app/app.ts`
-- [ ] T013 [P] [US1] Create web API client `OrdersWeb/src/features/catalog/api/catalog-api.ts`: `listRestaurants(page?)` via `lib/http` `request()` (no token — anonymous), typed per contract
-- [ ] T014 [US1] Create `OrdersWeb/src/features/catalog/screens/restaurants-list-screen.tsx` and make it the public `/` route in `OrdersWeb/src/app/routes.tsx` (REMOVE the `RequireSignedIn` wrapper from `/`; keep `AppShell` so signed-in users keep their header/session UI); loading/error/empty states
-- [ ] T015 [P] [US1] Component test `OrdersWeb/src/features/catalog/screens/restaurants-list-screen.test.tsx` mirroring auth-screen test setup (MemoryRouter + stubbed api): renders cards with name/cuisine/description, empty state, error state
+- [X] T010 [US1] Implement `listRestaurants(params)` in `src/app/modules/catalog/catalog.repository.ts` (WHERE is_active, ORDER BY name, LIMIT/OFFSET from T006 helpers, COUNT for total)
+- [X] T011 [US1] Implement `CatalogService.listRestaurants` in `src/app/modules/catalog/catalog.service.ts` (pure orchestration; no HTTP knowledge)
+- [X] T012 [US1] Implement `GET /api/restaurants` in `src/app/modules/catalog/catalog.controller.ts` + `catalog.routes.ts` (public route — NO guard) and mount the router in `src/app/app.ts`
+- [X] T013 [P] [US1] Create web API client `OrdersWeb/src/features/catalog/api/catalog-api.ts`: `listRestaurants(page?)` via `lib/http` `request()` (no token — anonymous), typed per contract
+- [X] T014 [US1] Create `OrdersWeb/src/features/catalog/screens/restaurants-list-screen.tsx` and make it the public `/` route in `OrdersWeb/src/app/routes.tsx` (REMOVE the `RequireSignedIn` wrapper from `/`; keep `AppShell` so signed-in users keep their header/session UI); loading/error/empty states
+- [X] T015 [P] [US1] Component test `OrdersWeb/src/features/catalog/screens/restaurants-list-screen.test.tsx` mirroring auth-screen test setup (MemoryRouter + stubbed api): renders cards with name/cuisine/description, empty state, error state
 
 **Checkpoint**: US1 independently functional — browser shows the live catalog list; API tests green
 

@@ -1,0 +1,32 @@
+/**
+ * Catalog module route wiring (T012) + endpoint composition. Controllers are
+ * thin; this is the module's composition root: repository → service →
+ * controller → routes. Mounted at /api by src/app/app.ts. All routes are
+ * PUBLIC read-only browsing (FR-003) — no guards, no rate limiting beyond the
+ * app-level defaults.
+ */
+import { Router } from 'express';
+import type { Db } from '../../../lib/db/db.js';
+import { CatalogController } from './catalog.controller.js';
+import { CatalogRepository } from './catalog.repository.js';
+import { CatalogService } from './catalog.service.js';
+
+export type CatalogModuleDeps = {
+  db: Db;
+};
+
+export function createCatalogRouter(deps: CatalogModuleDeps): Router {
+  const router = Router();
+
+  // Module composition (single place — Principle I).
+  const catalogRepository = new CatalogRepository(deps.db);
+  const catalogService = new CatalogService({ catalogRepository });
+  const catalogController = new CatalogController({ catalogService });
+
+  // US1: GET /api/restaurants (public — anonymous browsing, FR-003)
+  router.get('/restaurants', catalogController.listRestaurants);
+
+  // Later story endpoints land here (menu T020, search T026, dish T032).
+
+  return router;
+}

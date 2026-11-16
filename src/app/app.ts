@@ -8,6 +8,7 @@ import type { Db } from '../lib/db/db.js';
 import { errorMiddleware } from '../lib/http/error-middleware.js';
 import { createApp } from '../lib/http/server.js';
 import { createUsersRouter } from './modules/users/users.routes.js';
+import { createCatalogRouter } from './modules/catalog/catalog.routes.js';
 
 export function createOrdersApp(config: AppConfig, deps: { db: Db }): Express {
   const app = createApp(config, deps);
@@ -15,6 +16,8 @@ export function createOrdersApp(config: AppConfig, deps: { db: Db }): Express {
   app.use('/api/auth', usersRouter);
   app.use('/api/users', usersRouter);
   app.use('/api/admin', usersRouter);
+  // Public catalog browsing (001-catalog-browsing) — mounted under /api.
+  app.use('/api', createCatalogRouter({ db: deps.db }));
   // Error middleware LAST — after every router mount (Express error matching).
   app.use(errorMiddleware);
   return app;
