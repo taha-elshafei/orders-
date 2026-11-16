@@ -25,7 +25,7 @@ search → US4 dish details) so each story ships and validates independently.
 
 **Purpose**: Minimal wiring this feature needs before any catalog work
 
-- [ ] T001 Register `seed:catalog` script (`tsx migrations-seed/seed-catalog.ts`) in package.json alongside the existing `seed:admin` entry
+- [X] T001 Register `seed:catalog` script (`tsx migrations-seed/seed-catalog.ts`) in package.json alongside the existing `seed:admin` entry
 
 ---
 

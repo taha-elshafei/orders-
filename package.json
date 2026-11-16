@@ -17,7 +17,8 @@
     "typecheck": "tsc --noEmit",
     "migrate": "tsx src/lib/db/migrate.ts latest",
     "migrate:rollback": "tsx src/lib/db/migrate.ts rollback",
-    "seed:admin": "tsx migrations-seed/seed-admin.ts"
+    "seed:admin": "tsx migrations-seed/seed-admin.ts",
+    "seed:catalog": "tsx migrations-seed/seed-catalog.ts"
   },
   "dependencies": {
     "dotenv": "^18.0.10",
