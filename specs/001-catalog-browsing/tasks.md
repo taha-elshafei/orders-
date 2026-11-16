@@ -80,16 +80,16 @@ search → US4 dish details) so each story ships and validates independently.
 
 ### Tests for User Story 2
 
-- [ ] T016 [P] [US2] Repository test (same spec file as T008, new describe): getMenu returns categories ordered by `position, name` with their items ordered by name; unavailable items INCLUDED; restaurant with no items → empty categories array
-- [ ] T017 [P] [US2] Integration test `tests/integration/catalog/restaurant-menu.spec.ts`: `GET /api/restaurants/:id/menu` → 200 `{restaurant, categories}` per contract; `GET /api/restaurants/:id` → 200 `{restaurant}`; unknown id → 404 `RESTAURANT_NOT_FOUND`; inactive id → 404 `RESTAURANT_NOT_FOUND`; zero-item restaurant → 200 `categories: []`
+- [X] T016 [P] [US2] Repository test (same spec file as T008, new describe): getMenu returns categories ordered by `position, name` with their items ordered by name; unavailable items INCLUDED; restaurant with no items → empty categories array
+- [X] T017 [P] [US2] Integration test `tests/integration/catalog/restaurant-menu.spec.ts`: `GET /api/restaurants/:id/menu` → 200 `{restaurant, categories}` per contract; `GET /api/restaurants/:id` → 200 `{restaurant}`; unknown id → 404 `RESTAURANT_NOT_FOUND`; inactive id → 404 `RESTAURANT_NOT_FOUND`; zero-item restaurant → 200 `categories: []`
 
 ### Implementation for User Story 2
 
-- [ ] T018 [US2] Implement `getRestaurantById` and `getMenu(restaurantId)` in `catalog.repository.ts` (two queries: categories by `position, name`; items by `category_id IN (…)` ordered by name — single restaurant-visibility check)
-- [ ] T019 [US2] Implement `CatalogService.getRestaurant` + `getRestaurantMenu` in `catalog.service.ts` mapping missing rows → `restaurantNotFound()` (T005)
-- [ ] T020 [US2] Implement `GET /api/restaurants/:id` and `GET /api/restaurants/:id/menu` in controller + routes (UUID param validated by T006 schema → 400 `VALIDATION_ERROR` on malformed ids)
-- [ ] T021 [US2] Create `OrdersWeb/src/features/catalog/screens/restaurant-menu-screen.tsx` at route `/restaurants/:id` in `routes.tsx`: category groups, EGP price formatting (`pricePiastres / 100`), unavailable badge, "menu is empty" state, not-found state
-- [ ] T022 [P] [US2] Component test `OrdersWeb/src/features/catalog/screens/restaurant-menu-screen.test.tsx`: grouped rendering, unavailable marking, empty-menu and not-found states
+- [X] T018 [US2] Implement `getRestaurantById` and `getMenu(restaurantId)` in `catalog.repository.ts` (two queries: categories by `position, name`; items by `category_id IN (…)` ordered by name — single restaurant-visibility check)
+- [X] T019 [US2] Implement `CatalogService.getRestaurant` + `getRestaurantMenu` in `catalog.service.ts` mapping missing rows → `restaurantNotFound()` (T005)
+- [X] T020 [US2] Implement `GET /api/restaurants/:id` and `GET /api/restaurants/:id/menu` in controller + routes (UUID param validated by T006 schema → 400 `VALIDATION_ERROR` on malformed ids)
+- [X] T021 [US2] Create `OrdersWeb/src/features/catalog/screens/restaurant-menu-screen.tsx` at route `/restaurants/:id` in `routes.tsx`: category groups, EGP price formatting (`pricePiastres / 100`), unavailable badge, "menu is empty" state, not-found state
+- [X] T022 [P] [US2] Component test `OrdersWeb/src/features/catalog/screens/restaurant-menu-screen.test.tsx`: grouped rendering, unavailable marking, empty-menu and not-found states
 
 **Checkpoint**: US1 + US2 functional — full browse→menu journey works signed-out
 

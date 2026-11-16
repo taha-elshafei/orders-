@@ -1,5 +1,5 @@
 /**
- * Repository tests: CatalogRepository.listRestaurants (T008) — TDD: written
+ * Repository tests: CatalogRepository (T008 US1 + T016 US2) — TDD: written
  * BEFORE the implementation; must FAIL first. Runs against the real
  * orders_test PostgreSQL database (constitution VII), never a fake.
  */
@@ -30,17 +30,54 @@ afterAll(async () => {
   await closeDb(db);
 });
 
+const CATEGORY_PREFIX = 'ccccccc0-0000-4000-8000-0000000000';
+const ITEM_PREFIX = 'ccccccc0-0000-4000-8000-00000000d0';
+
 async function insertRestaurant(input: {
   id: string;
   name: string;
   isActive?: boolean;
-}): Promise<void> {
+}): Promise<string> {
   await db('restaurants').insert({
     id: input.id,
     name: input.name,
     cuisine: 'Test Cuisine',
     description: `Description of ${input.name}`,
     is_active: input.isActive ?? true,
+  });
+  return input.id;
+}
+
+async function insertCategory(input: {
+  index: number;
+  restaurantId: string;
+  name: string;
+  position: number;
+}): Promise<string> {
+  const id = `${CATEGORY_PREFIX}${String(input.index).padStart(2, '0')}`;
+  await db('menu_categories').insert({
+    id,
+    restaurant_id: input.restaurantId,
+    name: input.name,
+    position: input.position,
+  });
+  return id;
+}
+
+async function insertItem(input: {
+  index: number;
+  categoryId: string;
+  name: string;
+  pricePiastres?: number;
+  isAvailable?: boolean;
+}): Promise<void> {
+  await db('menu_items').insert({
+    id: `${ITEM_PREFIX}${String(input.index).padStart(2, '0')}`,
+    category_id: input.categoryId,
+    name: input.name,
+    description: `Description of ${input.name}`,
+    price_piastres: input.pricePiastres ?? 5000,
+    is_available: input.isAvailable ?? true,
   });
 }
 
@@ -111,5 +148,103 @@ describe('parsePagingQuery clamping (US1 contract, research R2)', () => {
     });
     expect(parsePagingQuery({ page: '-3' }).page).toBe(1);
     expect(parsePagingQuery({ page: '2' }).page).toBe(2);
+  });
+});
+
+describe('CatalogRepository.findRestaurantById (US2)', () => {
+  it('returns an ACTIVE restaurant by id', async () => {
+    const id = await insertRestaurant({ id: 'eeeeeeee-1111-4111-8111-111111111111', name: 'Cairo Grill' });
+
+    const restaurant = await repository.findRestaurantById(id);
+
+    expect(restaurant).not.toBeNull();
+    expect(restaurant?.name).toBe('Cairo Grill');
+    expect(restaurant?.isActive).toBe(true);
+  });
+
+  it('returns null for an INACTIVE restaurant (browsing never exposes it, FR-002)', async () => {
+    const id = await insertRestaurant({
+      id: 'eeeeeeee-2222-4222-8222-222222222222',
+      name: 'Closed Place',
+      isActive: false,
+    });
+
+    expect(await repository.findRestaurantById(id)).toBeNull();
+  });
+
+  it('returns null for an unknown id', async () => {
+    expect(
+      await repository.findRestaurantById('eeeeeeee-9999-4999-8999-999999999999'),
+    ).toBeNull();
+  });
+});
+
+describe('CatalogRepository.getMenu (US2)', () => {
+  it('returns categories ordered by position with items ordered by name; unavailable items INCLUDED', async () => {
+    const restaurantId = await insertRestaurant({
+      id: 'eeeeeeee-3333-4333-8333-333333333333',
+      name: 'Cairo Grill',
+    });
+    const mains = await insertCategory({
+      index: 1,
+      restaurantId,
+      name: 'Main Dishes',
+      position: 1,
+    });
+    const starters = await insertCategory({
+      index: 2,
+      restaurantId,
+      name: 'Starters',
+      position: 0,
+    });
+    await insertItem({ index: 1, categoryId: mains, name: 'Kofta', pricePiastres: 9500 });
+    await insertItem({ index: 2, categoryId: mains, name: 'Koshary', pricePiastres: 5500 });
+    await insertItem({
+      index: 3,
+      categoryId: starters,
+      name: 'Lentil Soup',
+      pricePiastres: 2000,
+      isAvailable: false, // visible but marked unavailable (FR-005)
+    });
+
+    const menu = await repository.getMenu(restaurantId);
+
+    expect(menu.map((c) => c.name)).toEqual(['Starters', 'Main Dishes']);
+    const startersGroup = menu[0];
+    expect(startersGroup?.items.map((i) => i.name)).toEqual(['Lentil Soup']);
+    expect(startersGroup?.items[0]?.isAvailable).toBe(false);
+    const mainsGroup = menu[1];
+    expect(mainsGroup?.items.map((i) => i.name)).toEqual(['Kofta', 'Koshary']);
+    const koshary = mainsGroup?.items.find((i) => i.name === 'Koshary');
+    expect(koshary?.pricePiastres).toBe(5500); // integer piastres (R4)
+  });
+
+  it('returns an empty array for a restaurant with no items (menu is empty, not an error)', async () => {
+    const restaurantId = await insertRestaurant({
+      id: 'eeeeeeee-4444-4444-8444-444444444444',
+      name: 'Empty Menu Place',
+    });
+
+    expect(await repository.getMenu(restaurantId)).toEqual([]);
+  });
+
+  it('never mixes items of another restaurant into the menu', async () => {
+    const mine = await insertRestaurant({
+      id: 'eeeeeeee-5555-4555-8555-555555555555',
+      name: 'Mine',
+    });
+    const other = await insertRestaurant({
+      id: 'eeeeeeee-6666-4666-8666-666666666666',
+      name: 'Other',
+    });
+    const myCategory = await insertCategory({ index: 3, restaurantId: mine, name: 'Mine Only', position: 0 });
+    const otherCategory = await insertCategory({ index: 4, restaurantId: other, name: 'Theirs', position: 0 });
+    await insertItem({ index: 4, categoryId: myCategory, name: 'My Dish' });
+    await insertItem({ index: 5, categoryId: otherCategory, name: 'Their Dish' });
+
+    const menu = await repository.getMenu(mine);
+
+    expect(menu).toHaveLength(1);
+    expect(menu[0]?.items.map((i) => i.name)).toEqual(['My Dish']);
   });
 });

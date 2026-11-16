@@ -26,7 +26,12 @@ export function createCatalogRouter(deps: CatalogModuleDeps): Router {
   // US1: GET /api/restaurants (public — anonymous browsing, FR-003)
   router.get('/restaurants', catalogController.listRestaurants);
 
-  // Later story endpoints land here (menu T020, search T026, dish T032).
+  // US2: GET /api/restaurants/:id + /menu (public; NOTE the /menu route is
+  // registered before /:id so Express matches the static segment first)
+  router.get('/restaurants/:id/menu', catalogController.getRestaurantMenu);
+  router.get('/restaurants/:id', catalogController.getRestaurant);
+
+  // Later story endpoints land here (search T026, dish T032).
 
   return router;
 }
