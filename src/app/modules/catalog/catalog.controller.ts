@@ -1,8 +1,8 @@
 /**
- * Catalog module HTTP controllers (T012 + T020) — thin boundary: parse/
- * validate the request (Principle V), call the service, shape the response
- * exactly as contracts/catalog-api.md dictates. Catalog endpoints are PUBLIC
- * — no bearer token, no guard (FR-003).
+ * Catalog module HTTP controllers (T012 + T020 + T032) — thin boundary:
+ * parse/validate the request (Principle V), call the service, shape the
+ * response exactly as contracts/catalog-api.md dictates. Catalog endpoints
+ * are PUBLIC — no bearer token, no guard (FR-003).
  */
 import type { Request, Response } from 'express';
 import { parseIdParam, parsePagingQuery, parseSearchTerm } from './catalog.dto.js';
@@ -41,6 +41,13 @@ export class CatalogController {
     const paging = parsePagingQuery(req.query);
     const term = parseSearchTerm(req.query);
     const result = await this.deps.catalogService.searchRestaurants(term, paging);
+    res.status(200).json(result);
+  };
+
+  /** GET /api/dishes/:id → 200 { dish, restaurant } | 400 | 404 */
+  getDish = async (req: Request, res: Response): Promise<void> => {
+    const id = parseIdParam(req.params.id, 'dish');
+    const result = await this.deps.catalogService.getDishDetails(id);
     res.status(200).json(result);
   };
 }

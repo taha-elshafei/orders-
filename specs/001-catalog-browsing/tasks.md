@@ -125,15 +125,15 @@ search → US4 dish details) so each story ships and validates independently.
 
 ### Tests for User Story 4
 
-- [ ] T029 [P] [US4] Repository test (same spec file, new describe): dish by id joins through category to restaurant (R7); inactive-restaurant dish behaves as not found
-- [ ] T030 [P] [US4] Integration test `tests/integration/catalog/dish-details.spec.ts`: `GET /api/dishes/:id` → 200 `{dish, restaurant}`; unknown id → 404 `DISH_NOT_FOUND`; dish of inactive restaurant → 404 `DISH_NOT_FOUND`; malformed id → 400 `VALIDATION_ERROR`
+- [X] T029 [P] [US4] Repository test (same spec file, new describe): dish by id joins through category to restaurant (R7); inactive-restaurant dish behaves as not found
+- [X] T030 [P] [US4] Integration test `tests/integration/catalog/dish-details.spec.ts`: `GET /api/dishes/:id` → 200 `{dish, restaurant}`; unknown id → 404 `DISH_NOT_FOUND`; dish of inactive restaurant → 404 `DISH_NOT_FOUND`; malformed id → 400 `VALIDATION_ERROR`
 
 ### Implementation for User Story 4
 
-- [ ] T031 [US4] Implement `getDishById` in `catalog.repository.ts` (JOIN menu_categories JOIN restaurants, restaurant `is_active` filter) + `CatalogService.getDishDetails` mapping to `dishNotFound()` (T005)
-- [ ] T032 [US4] Implement `GET /api/dishes/:id` in controller + routes (UUID param validation per T006)
-- [ ] T033 [US4] Create `OrdersWeb/src/features/catalog/screens/dish-details-screen.tsx` at route `/restaurants/:id/dishes/:itemId` in `routes.tsx` (full details + restaurant link back to menu; not-found state)
-- [ ] T034 [P] [US4] Component test `OrdersWeb/src/features/catalog/screens/dish-details-screen.test.tsx`: full detail rendering + not-found state
+- [X] T031 [US4] Implement `getDishById` in `catalog.repository.ts` (JOIN menu_categories JOIN restaurants, restaurant `is_active` filter) + `CatalogService.getDishDetails` mapping to `dishNotFound()` (T005)
+- [X] T032 [US4] Implement `GET /api/dishes/:id` in controller + routes (UUID param validation per T006)
+- [X] T033 [US4] Create `OrdersWeb/src/features/catalog/screens/dish-details-screen.tsx` at route `/restaurants/:id/dishes/:itemId` in `routes.tsx` (full details + restaurant link back to menu; not-found state)
+- [X] T034 [P] [US4] Component test `OrdersWeb/src/features/catalog/screens/dish-details-screen.test.tsx`: full detail rendering + not-found state
 
 **Checkpoint**: all four stories independently functional
 

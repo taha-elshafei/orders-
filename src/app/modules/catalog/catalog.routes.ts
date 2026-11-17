@@ -34,7 +34,8 @@ export function createCatalogRouter(deps: CatalogModuleDeps): Router {
   // US3: GET /api/search?q= (public — empty q = browse-all, never 404s)
   router.get('/search', catalogController.searchRestaurants);
 
-  // Later story endpoints land here (dish T032).
+  // US4 (T032): GET /api/dishes/:id (public — dish details + parent restaurant)
+  router.get('/dishes/:id', catalogController.getDish);
 
   return router;
 }

@@ -1,7 +1,8 @@
 /**
- * Repository tests: CatalogRepository (T008 US1 + T016 US2) — TDD: written
- * BEFORE the implementation; must FAIL first. Runs against the real
- * orders_test PostgreSQL database (constitution VII), never a fake.
+ * Repository tests: CatalogRepository (T008 US1 + T016 US2 + T023 US3 +
+ * T029 US4) — TDD: written BEFORE the implementation; must FAIL first.
+ * Runs against the real orders_test PostgreSQL database (constitution VII),
+ * never a fake.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CatalogRepository } from '../../../src/app/modules/catalog/catalog.repository.js';
@@ -354,5 +355,65 @@ describe('CatalogRepository.getMenu (US2)', () => {
 
     expect(menu).toHaveLength(1);
     expect(menu[0]?.items.map((i) => i.name)).toEqual(['My Dish']);
+  });
+});
+
+describe('CatalogRepository.getDishById (US4, research R7)', () => {
+  it('returns the dish with its parent restaurant joined through the category (R7)', async () => {
+    const restaurantId = await insertRestaurant({
+      id: 'dddddddd-1111-4111-8111-111111111111',
+      name: 'Cairo Grill',
+    });
+    const categoryId = await insertCategory({
+      index: 1,
+      restaurantId,
+      name: 'Main Dishes',
+      position: 0,
+    });
+    await insertItem({
+      index: 1,
+      categoryId,
+      name: 'Koshary Plate',
+      pricePiastres: 5500,
+      isAvailable: false, // details still render, marked unavailable (FR-005)
+    });
+    const dishId = `${ITEM_PREFIX}01`;
+
+    const found = await repository.getDishById(dishId);
+
+    expect(found).not.toBeNull();
+    // Dish fields — integer piastres (R4), availability included.
+    expect(found?.dish.id).toBe(dishId);
+    expect(found?.dish.name).toBe('Koshary Plate');
+    expect(found?.dish.categoryId).toBe(categoryId);
+    expect(found?.dish.pricePiastres).toBe(5500);
+    expect(found?.dish.isAvailable).toBe(false);
+    // Parent restaurant resolved through the category — no dish column (R7).
+    expect(found?.restaurant.id).toBe(restaurantId);
+    expect(found?.restaurant.name).toBe('Cairo Grill');
+    expect(found?.restaurant.cuisine).toBe('Test Cuisine');
+  });
+
+  it('returns null for a dish of an INACTIVE restaurant (behaves as not found, FR-002)', async () => {
+    const restaurantId = await insertRestaurant({
+      id: 'dddddddd-2222-4222-8222-222222222222',
+      name: 'Closed Place',
+      isActive: false,
+    });
+    const categoryId = await insertCategory({
+      index: 2,
+      restaurantId,
+      name: 'Mains',
+      position: 0,
+    });
+    await insertItem({ index: 2, categoryId, name: 'Hidden Dish' });
+
+    expect(await repository.getDishById(`${ITEM_PREFIX}02`)).toBeNull();
+  });
+
+  it('returns null for an unknown dish id', async () => {
+    expect(
+      await repository.getDishById('dddddddd-9999-4999-8999-999999999999'),
+    ).toBeNull();
   });
 });

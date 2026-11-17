@@ -6,8 +6,12 @@
 import type { CatalogRepository } from './catalog.repository.js';
 import type { ListRestaurantsParams, RestaurantSearchHit } from './catalog.repository.js';
 import { toPublicRestaurant, type PublicRestaurant } from './restaurant.entity.js';
-import type { MenuCategoryWithItems } from './menu-item.entity.js';
-import { restaurantNotFound } from './catalog.errors.js';
+import {
+  toPublicMenuItem,
+  type MenuCategoryWithItems,
+  type PublicMenuItem,
+} from './menu-item.entity.js';
+import { dishNotFound, restaurantNotFound } from './catalog.errors.js';
 
 export type RestaurantListResult = {
   restaurants: PublicRestaurant[];
@@ -28,6 +32,12 @@ export type RestaurantResult = { restaurant: PublicRestaurant };
 export type RestaurantMenuResult = {
   restaurant: PublicRestaurant;
   categories: MenuCategoryWithItems[];
+};
+
+/** Dish-details payload — slim restaurant per contract (id, name, cuisine). */
+export type DishDetailsResult = {
+  dish: PublicMenuItem;
+  restaurant: Pick<PublicRestaurant, 'id' | 'name' | 'cuisine'>;
 };
 
 export type CatalogServiceDeps = {
@@ -93,6 +103,25 @@ export class CatalogService {
       page,
       pageSize,
       total,
+    };
+  }
+
+  /**
+   * US4 (T031): dish details with the parent restaurant — an unknown dish,
+   * or a dish of an inactive restaurant, → DISH_NOT_FOUND (FR-002/FR-005).
+   */
+  async getDishDetails(id: string): Promise<DishDetailsResult> {
+    const found = await this.deps.catalogRepository.getDishById(id);
+    if (found === null) {
+      throw dishNotFound();
+    }
+    return {
+      dish: toPublicMenuItem(found.dish),
+      restaurant: {
+        id: found.restaurant.id,
+        name: found.restaurant.name,
+        cuisine: found.restaurant.cuisine,
+      },
     };
   }
 }

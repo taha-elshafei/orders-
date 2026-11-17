@@ -11,6 +11,7 @@ import {
   toPublicMenuItem,
   type MenuCategoryRow,
   type MenuCategoryWithItems,
+  type MenuItem,
   type MenuItemRow,
 } from './menu-item.entity.js';
 
@@ -35,6 +36,25 @@ export type SearchResult = {
   page: number;
   pageSize: number;
   total: number;
+};
+
+/** Flattened menu_items ⨝ menu_categories ⨝ restaurants row (US4). */
+type DishJoinRow = {
+  dishId: string;
+  dishCategoryId: string;
+  dishName: string;
+  dishDescription: string;
+  dishPricePiastres: number;
+  dishIsAvailable: boolean;
+  dishCreatedAt: Date;
+  dishUpdatedAt: Date;
+  restaurantId: string;
+  restaurantName: string;
+  restaurantCuisine: string;
+  restaurantDescription: string;
+  restaurantIsActive: boolean;
+  restaurantCreatedAt: Date;
+  restaurantUpdatedAt: Date;
 };
 
 export class CatalogRepository {
@@ -183,6 +203,60 @@ export class CatalogRepository {
       page: params.page,
       pageSize: params.pageSize,
       total,
+    };
+  }
+
+  /**
+   * US4 (T031): one dish by id with its parent restaurant — joined through
+   * the category (research R7). Active restaurants only (FR-002): a dish of
+   * a deactivated restaurant behaves as NOT found.
+   */
+  async getDishById(id: string): Promise<{ dish: MenuItem; restaurant: Restaurant } | null> {
+    const row = (await this.db('menu_items as mi')
+      .join('menu_categories as mc', 'mc.id', 'mi.category_id')
+      .join('restaurants as r', 'r.id', 'mc.restaurant_id')
+      .where('mi.id', id)
+      .where('r.is_active', true)
+      .select({
+        dishId: 'mi.id',
+        dishCategoryId: 'mi.category_id',
+        dishName: 'mi.name',
+        dishDescription: 'mi.description',
+        dishPricePiastres: 'mi.price_piastres',
+        dishIsAvailable: 'mi.is_available',
+        dishCreatedAt: 'mi.created_at',
+        dishUpdatedAt: 'mi.updated_at',
+        restaurantId: 'r.id',
+        restaurantName: 'r.name',
+        restaurantCuisine: 'r.cuisine',
+        restaurantDescription: 'r.description',
+        restaurantIsActive: 'r.is_active',
+        restaurantCreatedAt: 'r.created_at',
+        restaurantUpdatedAt: 'r.updated_at',
+      })
+      .first()) as DishJoinRow | undefined;
+
+    if (row === undefined) return null;
+    return {
+      dish: mapMenuItemRow({
+        id: row.dishId,
+        category_id: row.dishCategoryId,
+        name: row.dishName,
+        description: row.dishDescription,
+        price_piastres: row.dishPricePiastres,
+        is_available: row.dishIsAvailable,
+        created_at: row.dishCreatedAt,
+        updated_at: row.dishUpdatedAt,
+      }),
+      restaurant: mapRestaurantRow({
+        id: row.restaurantId,
+        name: row.restaurantName,
+        cuisine: row.restaurantCuisine,
+        description: row.restaurantDescription,
+        is_active: row.restaurantIsActive,
+        created_at: row.restaurantCreatedAt,
+        updated_at: row.restaurantUpdatedAt,
+      }),
     };
   }
 }
