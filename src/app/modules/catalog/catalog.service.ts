@@ -4,13 +4,20 @@
  * module's public results exactly as contracts/catalog-api.md dictates.
  */
 import type { CatalogRepository } from './catalog.repository.js';
-import type { ListRestaurantsParams } from './catalog.repository.js';
+import type { ListRestaurantsParams, RestaurantSearchHit } from './catalog.repository.js';
 import { toPublicRestaurant, type PublicRestaurant } from './restaurant.entity.js';
 import type { MenuCategoryWithItems } from './menu-item.entity.js';
 import { restaurantNotFound } from './catalog.errors.js';
 
 export type RestaurantListResult = {
   restaurants: PublicRestaurant[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
+export type RestaurantSearchResult = {
+  restaurants: (PublicRestaurant & { matchedDishNames?: string[] })[];
   page: number;
   pageSize: number;
   total: number;
@@ -59,5 +66,33 @@ export class CatalogService {
     }
     const categories = await this.deps.catalogRepository.getMenu(restaurant.id);
     return { restaurant: toPublicRestaurant(restaurant), categories };
+  }
+
+  /**
+   * US3: case-insensitive search; an empty/missing term = browse-all
+   * (spec edge case) — same shape, no matchedDishNames.
+   */
+  async searchRestaurants(
+    term: string | undefined,
+    params: ListRestaurantsParams,
+  ): Promise<RestaurantSearchResult> {
+    if (term === undefined) {
+      return this.listRestaurants(params);
+    }
+    const { restaurants, page, pageSize, total } = await this.deps.catalogRepository.search(
+      term,
+      params,
+    );
+    return {
+      restaurants: restaurants.map((hit: RestaurantSearchHit) => {
+        const publicHit = toPublicRestaurant(hit);
+        return hit.matchedDishNames === undefined
+          ? publicHit
+          : { ...publicHit, matchedDishNames: hit.matchedDishNames };
+      }),
+      page,
+      pageSize,
+      total,
+    };
   }
 }

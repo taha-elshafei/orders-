@@ -8,7 +8,9 @@ import { CatalogRepository } from '../../../src/app/modules/catalog/catalog.repo
 import {
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
+  MAX_SEARCH_LENGTH,
   parsePagingQuery,
+  parseSearchTerm,
 } from '../../../src/app/modules/catalog/catalog.dto.js';
 import { buildTestConfig, closeDb, createTestDb } from '../../helpers/test-env.js';
 import type { Db } from '../../../src/lib/db/db.js';
@@ -127,6 +129,112 @@ describe('CatalogRepository.listRestaurants', () => {
 
     expect(result.restaurants).toEqual([]);
     expect(result.total).toBe(0);
+  });
+});
+
+describe('CatalogRepository.search (US3, research R1/R5)', () => {
+  it('matches restaurant NAME case-insensitively (FR-006)', async () => {
+    await insertRestaurant({ id: '77770000-1111-4111-8111-111111111111', name: 'Cairo Grill' });
+    await insertRestaurant({ id: '77770000-2222-4222-8222-222222222222', name: 'Al Dente' });
+
+    const result = await repository.search('CAIRO', { page: 1, pageSize: 20 });
+
+    expect(result.restaurants.map((r) => r.name)).toEqual(['Cairo Grill']);
+    expect(result.total).toBe(1);
+    // Name match alone does NOT claim dish matches.
+    expect(result.restaurants[0]?.matchedDishNames).toBeUndefined();
+  });
+
+  it('matches CUISINE case-insensitively (FR-006)', async () => {
+    const id = await insertRestaurant({ id: '77770000-3333-4333-8333-333333333333', name: 'Baladi House' });
+    await db('restaurants').where({ id }).update({ cuisine: 'Egyptian Street Food' });
+
+    const result = await repository.search('street FOOD', { page: 1, pageSize: 20 });
+
+    expect(result.restaurants.map((r) => r.name)).toEqual(['Baladi House']);
+  });
+
+  it('resolves a DISH-name match to its serving restaurant with matchedDishNames (FR-007)', async () => {
+    const restaurantId = await insertRestaurant({
+      id: '77770000-4444-4444-8444-444444444444',
+      name: 'Unrelated Name',
+    });
+    const categoryId = await insertCategory({ index: 1, restaurantId, name: 'Mains', position: 0 });
+    await insertItem({ index: 1, categoryId, name: 'Koshary Plate' });
+
+    const result = await repository.search('koshary', { page: 1, pageSize: 20 });
+
+    expect(result.restaurants).toHaveLength(1);
+    expect(result.restaurants[0]?.name).toBe('Unrelated Name');
+    expect(result.restaurants[0]?.matchedDishNames).toEqual(['Koshary Plate']);
+  });
+
+  it('DEDUPES a restaurant matching both name and dish — matchedDishNames retained', async () => {
+    const restaurantId = await insertRestaurant({
+      id: '77770000-5555-4555-8555-555555555555',
+      name: 'Koshary House',
+    });
+    const categoryId = await insertCategory({ index: 2, restaurantId, name: 'Mains', position: 0 });
+    await insertItem({ index: 2, categoryId, name: 'Koshary Plate' });
+    await insertItem({ index: 3, categoryId, name: 'Koshary Deluxe' });
+
+    const result = await repository.search('koshary', { page: 1, pageSize: 20 });
+
+    expect(result.restaurants).toHaveLength(1); // once, not twice
+    expect(result.restaurants[0]?.matchedDishNames?.sort()).toEqual([
+      'Koshary Deluxe',
+      'Koshary Plate',
+    ]);
+    expect(result.total).toBe(1);
+  });
+
+  it('treats an empty/missing term as browse-all (spec edge case)', async () => {
+    await insertRestaurant({ id: '77770000-6666-4666-8666-666666666666', name: 'Open A' });
+    await insertRestaurant({ id: '77770000-7777-4777-8777-777777777777', name: 'Open B' });
+
+    const result = await repository.search('', { page: 1, pageSize: 20 });
+
+    expect(result.restaurants.map((r) => r.name)).toEqual(['Open A', 'Open B']);
+    expect(result.total).toBe(2);
+  });
+
+  it('never returns inactive restaurants in search (FR-002)', async () => {
+    await insertRestaurant({
+      id: '77770000-8888-4888-8888-888888888888',
+      name: 'Cairo Closed',
+      isActive: false,
+    });
+
+    const result = await repository.search('cairo', { page: 1, pageSize: 20 });
+
+    expect(result.restaurants).toEqual([]);
+    expect(result.total).toBe(0);
+  });
+
+  it('applies paging with correct context', async () => {
+    await insertRestaurant({ id: '77770000-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Cairo Alpha' });
+    await insertRestaurant({ id: '77770000-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Cairo Beta' });
+    await insertRestaurant({ id: '77770000-cccc-4ccc-8ccc-cccccccccccc', name: 'Cairo Gamma' });
+
+    const result = await repository.search('cairo', { page: 2, pageSize: 1 });
+
+    expect(result.restaurants.map((r) => r.name)).toEqual(['Cairo Beta']);
+    expect(result.page).toBe(2);
+    expect(result.pageSize).toBe(1);
+    expect(result.total).toBe(3);
+  });
+});
+
+describe('parseSearchTerm (US3 contract)', () => {
+  it('returns undefined for missing/whitespace-only terms (browse-all)', () => {
+    expect(parseSearchTerm({})).toBeUndefined();
+    expect(parseSearchTerm({ q: '   ' })).toBeUndefined();
+  });
+
+  it('trims and clamps oversized terms to 100 chars — never rejects (spec edge case)', () => {
+    expect(parseSearchTerm({ q: '  pizza  ' })).toBe('pizza');
+    const oversized = 'a'.repeat(150);
+    expect(parseSearchTerm({ q: oversized })).toBe('a'.repeat(MAX_SEARCH_LENGTH));
   });
 });
 

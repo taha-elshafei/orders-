@@ -5,7 +5,7 @@
  * — no bearer token, no guard (FR-003).
  */
 import type { Request, Response } from 'express';
-import { parseIdParam, parsePagingQuery } from './catalog.dto.js';
+import { parseIdParam, parsePagingQuery, parseSearchTerm } from './catalog.dto.js';
 import type { CatalogService } from './catalog.service.js';
 
 export type CatalogControllerDeps = {
@@ -33,6 +33,14 @@ export class CatalogController {
   getRestaurantMenu = async (req: Request, res: Response): Promise<void> => {
     const id = parseIdParam(req.params.id, 'restaurant');
     const result = await this.deps.catalogService.getRestaurantMenu(id);
+    res.status(200).json(result);
+  };
+
+  /** GET /api/search?q= → 200 { restaurants, page, pageSize, total } — never 404s */
+  searchRestaurants = async (req: Request, res: Response): Promise<void> => {
+    const paging = parsePagingQuery(req.query);
+    const term = parseSearchTerm(req.query);
+    const result = await this.deps.catalogService.searchRestaurants(term, paging);
     res.status(200).json(result);
   };
 }

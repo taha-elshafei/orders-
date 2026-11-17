@@ -103,15 +103,15 @@ search → US4 dish details) so each story ships and validates independently.
 
 ### Tests for User Story 3
 
-- [ ] T023 [P] [US3] Repository test (same spec file, new describe): search matches name/cuisine `ILIKE` case-insensitively; dish-name match resolves to serving restaurant with `matchedDishNames`; results deduplicated (restaurant matching both name and dish appears once, dish names retained); empty/missing term = browse-all; paging applied
-- [ ] T024 [P] [US3] Integration test `tests/integration/catalog/search.spec.ts`: `GET /api/search?q=` per contract — case-insensitive matches, `matchedDishNames` only on dish hits, no results → 200 `{restaurants: [], total: 0}`, oversize `q` clamped not rejected, paging context present
+- [X] T023 [P] [US3] Repository test (same spec file, new describe): search matches name/cuisine `ILIKE` case-insensitively; dish-name match resolves to serving restaurant with `matchedDishNames`; results deduplicated (restaurant matching both name and dish appears once, dish names retained); empty/missing term = browse-all; paging applied
+- [X] T024 [P] [US3] Integration test `tests/integration/catalog/search.spec.ts`: `GET /api/search?q=` per contract — case-insensitive matches, `matchedDishNames` only on dish hits, no results → 200 `{restaurants: [], total: 0}`, oversize `q` clamped not rejected, paging context present
 
 ### Implementation for User Story 3
 
-- [ ] T025 [US3] Implement `search(term, params)` in `catalog.repository.ts` (R1 `ILIKE` — restaurant name OR cuisine; dish match via `menu_items JOIN menu_categories`; merge + dedupe in SQL or repository layer)
-- [ ] T026 [US3] Implement `CatalogService.searchRestaurants` + `GET /api/search` in service/controller/routes (q optional per T006)
-- [ ] T027 [US3] Add search box + `?q=` URL state to `OrdersWeb/src/features/catalog/screens/restaurants-list-screen.tsx` (same list screen in search mode — research R6), incl. "no results" state with guidance and `matchedDishNames` chips on cards
-- [ ] T028 [P] [US3] Component test additions in `restaurants-list-screen.test.tsx`: searching renders matched cards + dish-name chips; no-results state; empty term restores browse-all
+- [X] T025 [US3] Implement `search(term, params)` in `catalog.repository.ts` (R1 `ILIKE` — restaurant name OR cuisine; dish match via `menu_items JOIN menu_categories`; merge + dedupe in SQL or repository layer)
+- [X] T026 [US3] Implement `CatalogService.searchRestaurants` + `GET /api/search` in service/controller/routes (q optional per T006)
+- [X] T027 [US3] Add search box + `?q=` URL state to `OrdersWeb/src/features/catalog/screens/restaurants-list-screen.tsx` (same list screen in search mode — research R6), incl. "no results" state with guidance and `matchedDishNames` chips on cards
+- [X] T028 [P] [US3] Component test additions in `restaurants-list-screen.test.tsx`: searching renders matched cards + dish-name chips; no-results state; empty term restores browse-all
 
 **Checkpoint**: US1–US3 functional — the spec's P1+P2 stories complete
 

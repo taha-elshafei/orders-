@@ -27,6 +27,16 @@ export type ListRestaurantsResult = {
   total: number;
 };
 
+/** A search hit: the restaurant, plus the dish names that matched (FR-007). */
+export type RestaurantSearchHit = Restaurant & { matchedDishNames: string[] | undefined };
+
+export type SearchResult = {
+  restaurants: RestaurantSearchHit[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
 export class CatalogRepository {
   constructor(private readonly db: Knex) {}
 
@@ -101,5 +111,78 @@ export class CatalogRepository {
           .map((row) => toPublicMenuItem(mapMenuItemRow(row))),
       };
     });
+  }
+
+  /**
+   * US3 (T025): case-insensitive ILIKE search (research R1) over restaurant
+   * name, cuisine, AND dish name — a dish match resolves to the restaurant
+   * serving it (FR-007, research R5). Results are name-ordered, deduplicated
+   * by restaurant (one row even when it matches on several fronts), and carry
+   * `matchedDishNames` for the UI to explain WHY it matched.
+   *
+   * Scale note: the full active-match set is fetched then sliced in memory —
+   * correct and simplest at the current catalog size; revisit with a COUNT
+   * query if the catalog grows orders of magnitude (R1 future note).
+   */
+  async search(term: string, params: ListRestaurantsParams): Promise<SearchResult> {
+    const pattern = `%${term}%`;
+    const offset = (params.page - 1) * params.pageSize;
+
+    const dishRestaurantIds = this.db('menu_items as mi')
+      .join('menu_categories as mc', 'mc.id', 'mi.category_id')
+      .join('restaurants as dr', 'dr.id', 'mc.restaurant_id')
+      .where('dr.is_active', true)
+      .where('mi.name', 'ilike', pattern)
+      .select('mc.restaurant_id');
+
+    const matchingRows = await this.db('restaurants as r')
+      .where('r.is_active', true)
+      .andWhere((builder) => {
+        builder
+          .where('r.name', 'ilike', pattern)
+          .orWhere('r.cuisine', 'ilike', pattern)
+          .orWhereIn('r.id', dishRestaurantIds);
+      })
+      .orderBy('r.name')
+      .select<RestaurantRow[]>('r.*');
+
+    const total = matchingRows.length;
+    const pageRows = matchingRows.slice(offset, offset + params.pageSize);
+    if (pageRows.length === 0) {
+      return { restaurants: [], page: params.page, pageSize: params.pageSize, total };
+    }
+
+    // Dish-name explanations for the PAGE's restaurants only.
+    const dishRows = await this.db('menu_items as mi')
+      .join('menu_categories as mc', 'mc.id', 'mi.category_id')
+      .join('restaurants as dr', 'dr.id', 'mc.restaurant_id')
+      .where('dr.is_active', true)
+      .where('mi.name', 'ilike', pattern)
+      .whereIn(
+        'mc.restaurant_id',
+        pageRows.map((row) => row.id),
+      )
+      .orderBy('mi.name')
+      .select<{ rid: string; dish: string }[]>('mc.restaurant_id as rid', 'mi.name as dish');
+
+    const dishesByRestaurant = new Map<string, string[]>();
+    for (const row of dishRows) {
+      const names = dishesByRestaurant.get(row.rid) ?? [];
+      names.push(row.dish);
+      dishesByRestaurant.set(row.rid, names);
+    }
+
+    return {
+      restaurants: pageRows.map((row) => {
+        const restaurant = mapRestaurantRow(row);
+        return {
+          ...restaurant,
+          matchedDishNames: dishesByRestaurant.get(restaurant.id),
+        };
+      }),
+      page: params.page,
+      pageSize: params.pageSize,
+      total,
+    };
   }
 }
