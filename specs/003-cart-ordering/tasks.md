@@ -26,7 +26,7 @@ validates independently.
 
 **Purpose**: Minimal wiring this feature needs before any ordering work
 
-- [ ] T001 Add the `stripe` npm dependency to the root `package.json` and document the optional `STRIPE_SECRET_KEY` (test key `sk_test_…`) in `.env.example` — card endpoints degrade to a structured 502 `PAYMENT_PROVIDER_ERROR` ("not configured") when absent (research D10)
+- [X] T001 Add the `stripe` npm dependency to the root `package.json` and document the optional `STRIPE_SECRET_KEY` (test key `sk_test_…`) in `.env.example` — card endpoints degrade to a structured 502 `PAYMENT_PROVIDER_ERROR` ("not configured") when absent (research D10)
 
 ---
 
