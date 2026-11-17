@@ -143,10 +143,10 @@ search → US4 dish details) so each story ships and validates independently.
 
 **Purpose**: Docs, E2E, and the done-checklist
 
-- [ ] T035 [P] Update root `README.md` API surface table with the five catalog endpoints + seed script row; note browsing is public
-- [ ] T036 Add E2E journey `OrdersWeb/e2e/catalog.spec.ts` (Playwright, real browser): signed-out browse → open restaurant → menu renders → search with results + no-results → dish details (mirrors quickstart walkthrough)
-- [ ] T037 Run quickstart.md validation end-to-end: fresh-database migration check + seed + manual acceptance walkthrough steps 1–6
-- [ ] T038 Deploy production catalog data: after merge, run `npm run seed:catalog` against the Aiven production DB (env via `.env` DB_* values or Railway's variables) so the live site shows restaurants (FR-010); verify on the deployed URL
+- [X] T035 [P] Update root `README.md` API surface table with the five catalog endpoints + seed script row; note browsing is public
+- [X] T036 Add E2E journey `OrdersWeb/e2e/catalog.spec.ts` (Playwright, real browser): signed-out browse → open restaurant → menu renders → search with results + no-results → dish details (mirrors quickstart walkthrough)
+- [X] T037 Run quickstart.md validation end-to-end: fresh-database migration check + seed + manual acceptance walkthrough steps 1–6
+- [X] T038 Deploy production catalog data: after merge, run `npm run seed:catalog` against the Aiven production DB (env via `.env` DB_* values or Railway's variables) so the live site shows restaurants (FR-010); verify on the deployed URL
 - [ ] T039 Full green gate: `npm.cmd run lint` + `npm.cmd run typecheck` + `npm.cmd test` (API) + OrdersWeb tests — CI must pass before the feature is done (constitution VII + workflow)
 
 ---

@@ -4,10 +4,13 @@ A Talabat-like food-ordering platform backend — modular monolith in
 TypeScript (Node + Express 5 + PostgreSQL/Knex), built with
 [spec-kit](https://github.com/github/spec-kit) (Spec-Driven Development).
 
-**Current feature:** User Authentication & Access (002) — registration with
-email verification, JWT login with rotating refresh tokens (replay detection +
-family-wide revocation), password reset, signed-in access control, and
-role-based admin authorization.
+**Current feature:** Restaurant Catalog & Browsing (001) — public, signed-out
+catalog: active restaurant list with paging, grouped menus with EGP prices
+and availability, case-insensitive search, and dish details. Previously:
+User Authentication & Access (002) — registration with email verification,
+JWT login with rotating refresh tokens (replay detection + family-wide
+revocation), password reset, signed-in access control, and role-based admin
+authorization.
 
 ## Setup (once)
 
@@ -36,8 +39,26 @@ psql. Seed the bootstrap admin with `npm run seed:admin` (reads
 | `npm run migrate` | Apply pending migrations (config-driven runner) |
 | `npm run migrate:rollback` | Roll back the last migration batch |
 | `npm run seed:admin` | Upsert the bootstrap admin from `.env` |
+| `npm run seed:catalog` | Upsert the 2 starting restaurants with their menus (idempotent, fixed UUIDs) |
 
-## API surface (002)
+## API surface (001-catalog-browsing — public browsing, NO auth)
+
+All catalog endpoints are read-only and anonymous (FR-003) — no bearer token,
+no guard:
+
+- `GET /api/restaurants` — active restaurants, name-ordered, paged
+  (`?page=&pageSize=` clamped, default 20)
+- `GET /api/restaurants/:id` — one active restaurant
+- `GET /api/restaurants/:id/menu` — menu grouped by category (unavailable
+  items included and marked)
+- `GET /api/search?q=` — case-insensitive search by restaurant name, cuisine,
+  or dish name (empty `q` = browse-all; never 404s)
+- `GET /api/dishes/:id` — dish details with its parent restaurant
+
+Full request/response contract: [contracts/catalog-api.md](specs/001-catalog-browsing/contracts/catalog-api.md).
+Errors always use the uniform envelope `{ "error": { "code", "message", "details" } }`.
+
+## API surface (002 — authentication)
 
 - `POST /api/auth/register` — create account (201) + verification email
 - `POST /api/auth/verify-email` / `POST /api/auth/resend-verification`
