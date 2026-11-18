@@ -57,6 +57,18 @@ type DishJoinRow = {
   restaurantUpdatedAt: Date;
 };
 
+/** Flattened menu_items ⨝ restaurants row for ordering reads (003, T006). */
+export type OrderableDishJoinRow = {
+  dishId: string;
+  dishName: string;
+  dishPricePiastres: number;
+  dishIsAvailable: boolean;
+  restaurantId: string;
+  restaurantName: string;
+  restaurantCuisine: string;
+  restaurantIsActive: boolean;
+};
+
 export class CatalogRepository {
   constructor(private readonly db: Knex) {}
 
@@ -258,5 +270,43 @@ export class CatalogRepository {
         updated_at: row.restaurantUpdatedAt,
       }),
     };
+  }
+
+  /**
+   * 003-cart-ordering (via CatalogPublicService, T006): dishes by id WITH
+   * their restaurant's active state — deliberately NO is_active filter
+   * (ordering must distinguish "unknown dish" → 404 from "deactivated
+   * restaurant" → 409; contracts/ordering-api.md).
+   */
+  async findOrderableDishesByIds(ids: string[]): Promise<OrderableDishJoinRow[]> {
+    if (ids.length === 0) return [];
+    return await this.db('menu_items as mi')
+      .join('menu_categories as mc', 'mc.id', 'mi.category_id')
+      .join('restaurants as r', 'r.id', 'mc.restaurant_id')
+      .whereIn('mi.id', ids)
+      .select<OrderableDishJoinRow[]>({
+        dishId: 'mi.id',
+        dishName: 'mi.name',
+        dishPricePiastres: 'mi.price_piastres',
+        dishIsAvailable: 'mi.is_available',
+        restaurantId: 'r.id',
+        restaurantName: 'r.name',
+        restaurantCuisine: 'r.cuisine',
+        restaurantIsActive: 'r.is_active',
+      });
+  }
+
+  /**
+   * 003-cart-ordering (via CatalogPublicService, T006): one restaurant for
+   * order placement — ACTIVE only (deactivated restaurants must not accept
+   * new orders; null = unknown OR inactive).
+   */
+  async findActiveRestaurantById(
+    id: string,
+  ): Promise<{ id: string; name: string; cuisine: string } | null> {
+    const row = (await this.db('restaurants')
+      .where({ id, is_active: true })
+      .first()) as RestaurantRow | undefined;
+    return row ? { id: row.id, name: row.name, cuisine: row.cuisine } : null;
   }
 }

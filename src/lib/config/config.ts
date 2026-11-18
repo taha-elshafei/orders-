@@ -47,6 +47,10 @@ const envSchema = z.object({
 
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().optional(),
+
+  // Payments (Stripe adapter, 003-cart-ordering): test-mode key only.
+  // Optional — card checkout degrades to PAYMENT_PROVIDER_ERROR when absent.
+  STRIPE_SECRET_KEY: z.string().min(1).optional(),
 });
 
 export type AppConfig = {
@@ -89,6 +93,10 @@ export type AppConfig = {
   admin: {
     email?: string;
     password?: string;
+  };
+  /** Stripe test-mode credentials; absence disables card checkout (D10). */
+  payment: {
+    stripeSecretKey?: string;
   };
 };
 
@@ -136,6 +144,9 @@ export function createConfig(env: NodeJS.ProcessEnv): AppConfig {
     admin: {
       email: parsed.ADMIN_EMAIL,
       password: parsed.ADMIN_PASSWORD,
+    },
+    payment: {
+      stripeSecretKey: parsed.STRIPE_SECRET_KEY,
     },
   };
 }
