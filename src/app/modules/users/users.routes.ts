@@ -3,7 +3,7 @@
  * thin; this is the module's composition root: repositories → service →
  * controller → routes. Mounted at BOTH /api/auth and /api/users by src/app/app.ts.
  */
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import type { AppConfig } from '../../../lib/config/config.js';
 import type { Db } from '../../../lib/db/db.js';
 import { requireAuth, requireRole } from '../../../lib/auth/guard.js';
@@ -19,6 +19,26 @@ export type UsersModuleDeps = {
   config: AppConfig;
   db: Db;
 };
+
+/**
+ * Public auth surface for OTHER modules (constitution I): the only way
+ * another module protects its routes with the session-backed JWT guard.
+ * Lives here because the users module owns session/user validation — other
+ * modules never touch users/sessions tables (003-cart-ordering, T014).
+ */
+export function createRequireAuthGuard(deps: UsersModuleDeps): RequestHandler {
+  const usersRepository = new UsersRepository(deps.db);
+  const sessionsRepository = new SessionsRepository(deps.db);
+  return requireAuth({
+    jwtSecret: deps.config.auth.jwtSecret,
+    isSessionValid: async (sessionId) =>
+      (await sessionsRepository.findValidById(sessionId)) !== null,
+    isUserActive: async (userId) => {
+      const user = await usersRepository.findById(userId);
+      return user?.isActive === true;
+    },
+  });
+}
 
 export function createUsersRouter(deps: UsersModuleDeps): Router {
   const router = Router();
@@ -82,15 +102,7 @@ export function createUsersRouter(deps: UsersModuleDeps): Router {
   );
 
   // US6: every protected route requires a live session behind a valid JWT.
-  const requireAuthGuard = requireAuth({
-    jwtSecret: deps.config.auth.jwtSecret,
-    isSessionValid: async (sessionId) =>
-      (await sessionsRepository.findValidById(sessionId)) !== null,
-    isUserActive: async (userId) => {
-      const user = await usersRepository.findById(userId);
-      return user?.isActive === true;
-    },
-  });
+  const requireAuthGuard = createRequireAuthGuard(deps);
 
   // US6: GET /api/users/me (router is mounted at /api/users too)
   router.get('/me', requireAuthGuard, usersController.me);

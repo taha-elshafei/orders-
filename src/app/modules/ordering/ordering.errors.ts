@@ -16,6 +16,12 @@ export function cartRestaurantConflict(currentRestaurantName: string): AppError 
   );
 }
 
+/** Unknown dish id, or dish whose restaurant is inactive (contract: same
+ * semantics as the catalog module's DISH_NOT_FOUND — shared wire code). */
+export function dishNotFound(): AppError {
+  return new AppError('DISH_NOT_FOUND', 404, 'Dish not found.');
+}
+
 /** Adding an unavailable dish; checkout with unavailable/removed lines (FR-007). */
 export function dishUnavailable(details: ErrorDetail[] = []): AppError {
   return new AppError('DISH_UNAVAILABLE', 409, 'That dish is currently unavailable.', details);
