@@ -86,12 +86,12 @@ validates independently.
 
 > Write FIRST, confirm FAIL before implementing
 
-- [ ] T019 [P] [US2] Component test `OrdersWeb/src/features/cart/screens/cart-screen.test.tsx` (stubbed cart-api): renders lines + restaurant + EGP totals; quantity +/− calls `setQuantity` and recomputes; remove calls `removeLine`; emptied cart shows the friendly empty state with a browse path; cross-restaurant conflict renders the replace-or-keep prompt (replace retries with `replaceRestaurant: true`, keep leaves the cart untouched)
+- [X] T019 [P] [US2] Component test `OrdersWeb/src/features/cart/screens/cart-screen.test.tsx` (stubbed cart-api): renders lines + restaurant + EGP totals; quantity +/− calls `setQuantity` and recomputes; remove calls `removeLine`; emptied cart shows the friendly empty state with a browse path; cross-restaurant conflict renders the replace-or-keep prompt (replace retries with `replaceRestaurant: true`, keep leaves the cart untouched)
 
 ### Implementation for User Story 2
 
-- [ ] T020 [US2] Create `OrdersWeb/src/features/cart/screens/cart-screen.tsx` at route `/cart` in `OrdersWeb/src/app/routes.tsx` (wrapped in `RequireSignedIn`): line rows with qty controls (clamped **1–99**), remove, line + order totals via the shared EGP formatter (`OrdersWeb/src/features/catalog/format-price.ts`), loading/error/empty states
-- [ ] T021 [US2] Wire the cross-restaurant replace prompt into the add flow (from T017's buttons on `CART_RESTAURANT_CONFLICT`): keep-or-replace decision, replace retries with `replaceRestaurant: true` (FR-003); keep = no mutation
+- [X] T020 [US2] Create `OrdersWeb/src/features/cart/screens/cart-screen.tsx` at route `/cart` in `OrdersWeb/src/app/routes.tsx` (wrapped in `RequireSignedIn`): line rows with qty controls (clamped **1–99**), remove, line + order totals via the shared EGP formatter (`OrdersWeb/src/features/catalog/format-price.ts`), loading/error/empty states
+- [X] T021 [US2] Wire the cross-restaurant replace prompt into the add flow (from T017's buttons on `CART_RESTAURANT_CONFLICT`): keep-or-replace decision, replace retries with `replaceRestaurant: true` (FR-003); keep = no mutation
 
 **Checkpoint**: US1 + US2 functional — a customer can build, inspect, and reshape an order; cart persists across sessions
 
