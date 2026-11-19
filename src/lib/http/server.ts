@@ -40,7 +40,8 @@ export function createApp(config: AppConfig, deps: AppDeps): Express {
       );
       res.setHeader(
         'access-control-allow-headers',
-        'content-type,authorization,x-correlation-id',
+        // idempotency-key: the SPA sends it on POST /api/orders (FR-011).
+        'content-type,authorization,x-correlation-id,idempotency-key',
       );
       res.setHeader('access-control-max-age', '600');
       res.status(204).end();
