@@ -45,6 +45,10 @@ const envSchema = z.object({
 
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
 
+  // Where the WEB app lives — Stripe's success/cancel URLs point here
+  // (003-cart-ordering, research D1).
+  WEB_BASE_URL: z.string().url().default('http://localhost:5173'),
+
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().optional(),
 
@@ -90,6 +94,8 @@ export type AppConfig = {
   cors: {
     origins: string[];
   };
+  /** The web app's origin — Stripe redirects back to these pages (D1). */
+  webBaseUrl: string;
   admin: {
     email?: string;
     password?: string;
@@ -141,6 +147,7 @@ export function createConfig(env: NodeJS.ProcessEnv): AppConfig {
         .map((origin) => origin.trim())
         .filter((origin) => origin.length > 0),
     },
+    webBaseUrl: parsed.WEB_BASE_URL,
     admin: {
       email: parsed.ADMIN_EMAIL,
       password: parsed.ADMIN_PASSWORD,

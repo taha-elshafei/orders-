@@ -1,18 +1,35 @@
 /**
- * Ordering service (T013 US1 cart half) — pure orchestration between the
- * repository, the catalog public service, and the HTTP layer: no HTTP
- * knowledge, no query logic (Principle I/IV). Cart prices are ALWAYS
- * recomputed from the CURRENT menu (research D5) — the client never sends
- * money values. Response shapes follow contracts/ordering-api.md exactly.
+ * Ordering service (T013 cart half, T027 checkout half) — pure orchestration
+ * between the repository, the catalog public service, and the payment
+ * provider port: no HTTP knowledge, no query logic (Principle I/IV). Cart
+ * prices are ALWAYS recomputed from the CURRENT menu (research D5) — the
+ * client never sends money values. Response shapes follow
+ * contracts/ordering-api.md exactly.
  */
 import type { OrderableDish } from '../catalog/catalog-public.service.js';
-import type { CartRestaurant, CartSummary, PublicCartLine } from './order.entity.js';
-import type { AddLineInput, SetQuantityInput } from './ordering.dto.js';
+import type { PaymentProvider, RetrievedSession } from '../../../pkg/payment/payment-provider.js';
+import { PaymentSessionLookupError } from '../../../pkg/payment/payment-provider.js';
+import { internalError } from '../../../lib/error/app-error.js';
+import type {
+  CartRestaurant,
+  CartSummary,
+  Order,
+  PublicCartLine,
+  PublicOrder,
+  PublicOrderLine,
+} from './order.entity.js';
+import { toPublicOrder } from './order.entity.js';
+import type { AddLineInput, CheckoutInput, ConfirmPaymentInput, SetQuantityInput } from './ordering.dto.js';
 import {
   cartLineNotFound,
   cartRestaurantConflict,
   dishNotFound,
   dishUnavailable,
+  emptyCart,
+  paymentNotCompleted,
+  paymentProviderError,
+  paymentSessionNotFound,
+  restaurantDeactivated,
 } from './ordering.errors.js';
 import type { OrderingRepository } from './ordering.repository.js';
 
@@ -22,7 +39,21 @@ export type CartResult = { cart: CartSummary };
 export type OrderingServiceDeps = {
   orderingRepository: OrderingRepository;
   catalogPublicService: OrderableDishSource;
+  /**
+   * null = no Stripe key configured — card checkout degrades to a structured
+   * PAYMENT_PROVIDER_ERROR instead of crashing (config contract).
+   */
+  paymentProvider: PaymentProvider | null;
+  /** Web origin — Stripe's success/cancel URLs point back at these pages. */
+  webBaseUrl: string;
 };
+
+/** COD placement (201) / card session start (202) — discriminated for the controller. */
+export type CheckoutResult =
+  | { kind: 'order'; order: PublicOrder; replay: boolean }
+  | { kind: 'checkout'; checkout: { sessionId: string; checkoutUrl: string } };
+
+export type ConfirmPaymentResult = { order: PublicOrder; replay: boolean };
 
 /**
  * The slice of the catalog public service the ordering service consumes —
@@ -88,6 +119,220 @@ export class OrderingService {
   async clearCart(userId: string): Promise<CartResult> {
     await this.deps.orderingRepository.clearCart(userId);
     return { cart: await this.buildCartSummary(userId) };
+  }
+
+  // ── US3 (T027): checkout orchestration ─────────────────────────────────
+
+  /**
+   * POST /api/orders — the SINGLE checkout endpoint for both methods (D1).
+   * COD places immediately; card starts a provider session and creates NO
+   * order until the payment confirms (FR-015). A repeated Idempotency-Key
+   * returns the ORIGINAL order instead of placing again (FR-011, D7).
+   */
+  async checkout(
+    userId: string,
+    input: CheckoutInput,
+    idempotencyKey: string | undefined,
+  ): Promise<CheckoutResult> {
+    // 1. Idempotent placement first (D7): the replay short-circuits BEFORE
+    //    any pricing — the original order is returned untouched.
+    if (idempotencyKey !== undefined) {
+      const existing = await this.deps.orderingRepository.findByIdempotencyKey(
+        userId,
+        idempotencyKey,
+      );
+      if (existing !== null) {
+        return { kind: 'order', order: await this.hydrateOrder(existing), replay: true };
+      }
+    }
+
+    // 2. Re-validate against the CURRENT menu (D5) — authoritative pricing
+    //    for both the charge and the immutable snapshots.
+    const priced = await this.priceCartForCheckout(userId);
+
+    // 3. Route by payment method.
+    if (input.paymentMethod === 'card') {
+      return this.startCardCheckout(userId, input, priced);
+    }
+
+    // 4. COD: order + snapshot lines + cart clear in ONE transaction (FR-012).
+    const placed = await this.deps.orderingRepository.createOrderWithLines(
+      {
+        userId,
+        restaurantId: priced.restaurant.id,
+        restaurantName: priced.restaurant.name,
+        deliveryAddress: input.deliveryAddress,
+        deliveryPhone: input.deliveryPhone,
+        paymentMethod: 'cash_on_delivery',
+        paymentState: 'pay_on_delivery',
+        paymentReference: null,
+        idempotencyKey: idempotencyKey ?? null,
+        totalPiastres: priced.totalPiastres,
+        lines: priced.lines,
+      },
+      { clearCartForUser: userId },
+    );
+    return { kind: 'order', order: await this.hydrateOrder(placed), replay: false };
+  }
+
+  /**
+   * POST /api/orders/payment-confirm — finish a card checkout (D1). The
+   * session is re-fetched server-to-server (the client can never forge the
+   * paid state), verified against the caller, and the paid order is created
+   * with its snapshot lines + cart clear in ONE transaction.
+   */
+  async confirmPayment(userId: string, input: ConfirmPaymentInput): Promise<ConfirmPaymentResult> {
+    const provider = this.deps.paymentProvider;
+    if (provider === null) throw paymentProviderError();
+
+    let retrieved: RetrievedSession;
+    try {
+      retrieved = await provider.retrieveSession(input.sessionId);
+    } catch (error) {
+      if (error instanceof PaymentSessionLookupError) throw paymentSessionNotFound();
+      console.error('[ordering] retrieveSession failed:', error); // provider outage (502)
+      throw paymentProviderError();
+    }
+
+    // A session owned by someone else is indistinguishable from a missing
+    // one — same 404, no existence leak.
+    if (retrieved.metadata.userId !== userId) throw paymentSessionNotFound();
+
+    // The customer may hit the return URL before completing payment — the
+    // cart is preserved for a clean retry (FR-006 card leg).
+    if (!retrieved.paid) throw paymentNotCompleted();
+    if (retrieved.paymentIntentId === null) {
+      console.error('[ordering] paid session without a payment reference:', input.sessionId);
+      throw paymentProviderError();
+    }
+
+    // Idempotent confirm (D7): a repeated confirm (double-tap / refresh on
+    // the return page) returns the order the FIRST confirm created.
+    const existing = await this.deps.orderingRepository.findByPaymentReference(
+      userId,
+      retrieved.paymentIntentId,
+    );
+    if (existing !== null) {
+      return { order: await this.hydrateOrder(existing), replay: true };
+    }
+
+    // The money taken must match recorded lines — snapshot the CURRENT
+    // priced cart and clear it in the SAME transaction (FR-012).
+    const priced = await this.priceCartForCheckout(userId);
+    const placed = await this.deps.orderingRepository.createOrderWithLines({
+      userId,
+      restaurantId: priced.restaurant.id,
+      restaurantName: priced.restaurant.name,
+      deliveryAddress: retrieved.metadata.deliveryAddress,
+      deliveryPhone: retrieved.metadata.deliveryPhone,
+      paymentMethod: 'card',
+      paymentState: 'paid',
+      paymentReference: retrieved.paymentIntentId,
+      idempotencyKey: null,
+      totalPiastres: priced.totalPiastres,
+      lines: priced.lines,
+    }, { clearCartForUser: userId });
+    return { order: await this.hydrateOrder(placed), replay: false };
+  }
+
+  // ── US3 (T027) private helpers ─────────────────────────────────────────
+
+  /**
+   * The checkout-time re-validation (D5/FR-007): an empty cart is a friendly
+   * 409; a deactivated restaurant kills the whole cart; unavailable lines
+   * are NAMED in the error details so the UI can flag them (cart preserved).
+   */
+  private async priceCartForCheckout(userId: string): Promise<{
+    restaurant: { id: string; name: string };
+    lines: PublicOrderLine[];
+    totalPiastres: number;
+  }> {
+    const lines = await this.deps.orderingRepository.listLines(userId);
+    if (lines.length === 0) throw emptyCart();
+
+    const dishes = await this.deps.catalogPublicService.getOrderableDishes(
+      lines.map((line) => line.dishId),
+    );
+    const dishById = new Map(dishes.map((dish) => [dish.id, dish]));
+
+    const deactivated = dishes.find((dish) => dish.restaurant.isActive === false);
+    if (deactivated !== undefined) throw restaurantDeactivated();
+
+    const unavailable = lines.filter((line) => {
+      const dish = dishById.get(line.dishId);
+      return dish === undefined || dish.isAvailable === false;
+    });
+    if (unavailable.length > 0) {
+      throw dishUnavailable(
+        unavailable.map((line) => {
+          const dish = dishById.get(line.dishId);
+          return {
+            field: 'dishId',
+            message: `${dish?.name ?? line.dishId} is currently unavailable.`,
+          };
+        }),
+      );
+    }
+
+    const pricedLines: PublicOrderLine[] = lines.map((line) => {
+      const dish = dishById.get(line.dishId);
+      if (dish === undefined) throw internalError('Cart dish vanished after availability check.');
+      return {
+        dishId: dish.id,
+        dishName: dish.name,
+        unitPricePiastres: dish.pricePiastres,
+        quantity: line.quantity,
+        lineTotalPiastres: dish.pricePiastres * line.quantity,
+      };
+    });
+
+    const first = dishes[0];
+    if (first === undefined) throw emptyCart(); // unreachable per the checks above
+    return {
+      restaurant: { id: first.restaurant.id, name: first.restaurant.name },
+      lines: pricedLines,
+      totalPiastres: pricedLines.reduce((sum, line) => sum + line.lineTotalPiastres, 0),
+    };
+  }
+
+  /**
+   * The card leg: start a hosted session and return it — NO order row, cart
+   * untouched until the payment confirms (FR-015). Provider failures are a
+   * structured 502 (cart preserved, retry encouraged).
+   */
+  private async startCardCheckout(
+    userId: string,
+    input: CheckoutInput,
+    priced: { restaurant: { id: string; name: string }; totalPiastres: number },
+  ): Promise<CheckoutResult> {
+    const provider = this.deps.paymentProvider;
+    if (provider === null) throw paymentProviderError(); // no Stripe key configured
+
+    try {
+      const session = await provider.createCheckoutSession({
+        userId,
+        restaurantId: priced.restaurant.id,
+        deliveryAddress: input.deliveryAddress,
+        deliveryPhone: input.deliveryPhone,
+        totalPiastres: priced.totalPiastres,
+        successUrl: `${this.deps.webBaseUrl}/checkout/return?session_id={CHECKOUT_SESSION_ID}`,
+        cancelUrl: `${this.deps.webBaseUrl}/cart`,
+      });
+      return {
+        kind: 'checkout',
+        checkout: { sessionId: session.sessionId, checkoutUrl: session.url },
+      };
+    } catch (error) {
+      console.error('[ordering] createCheckoutSession failed:', error);
+      throw paymentProviderError();
+    }
+  }
+
+  /** Re-reads an order with its snapshot lines and maps it to the public shape. */
+  private async hydrateOrder(order: Order): Promise<PublicOrder> {
+    const stored = await this.deps.orderingRepository.findByIdWithLines(order.id);
+    if (stored === null) throw internalError('Order vanished immediately after placement.');
+    return toPublicOrder(stored.order, stored.lines);
   }
 
   /**

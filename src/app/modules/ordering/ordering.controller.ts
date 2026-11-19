@@ -8,7 +8,14 @@
 import type { Request, Response } from 'express';
 import { tokenRequired } from '../../../lib/auth/guard.js';
 import { parseBody } from '../../../lib/validation/validate.js';
-import { addLineSchema, parseIdParam, setQuantitySchema } from './ordering.dto.js';
+import {
+  addLineSchema,
+  checkoutSchema,
+  confirmPaymentSchema,
+  parseIdempotencyKey,
+  parseIdParam,
+  setQuantitySchema,
+} from './ordering.dto.js';
 import type { OrderingService } from './ordering.service.js';
 
 export type OrderingControllerDeps = {
@@ -64,5 +71,61 @@ export class OrderingController {
     const result = await this.deps.orderingService.clearCart(auth.userId);
     req.log.info({ userId: auth.userId }, 'cart.cleared');
     res.status(200).json(result);
+  };
+
+  // ── US3 (T028): checkout ───────────────────────────────────────────────
+
+  /**
+   * POST /api/orders → 201 { order } fresh COD | 200 { order } replay |
+   * 202 { checkout } card session (FR-015) | 400/409/502. The service's
+   * discriminated result picks the status code.
+   */
+  placeOrder = async (req: Request, res: Response): Promise<void> => {
+    const auth = req.auth;
+    if (!auth) throw tokenRequired();
+    const input = parseBody(checkoutSchema, req.body);
+    const idempotencyKey = parseIdempotencyKey(req.headers['idempotency-key']);
+    const result = await this.deps.orderingService.checkout(auth.userId, input, idempotencyKey);
+
+    if (result.kind === 'checkout') {
+      req.log.info(
+        { userId: auth.userId, sessionId: result.checkout.sessionId },
+        'order.checkout_session_started',
+      );
+      res.status(202).json({ checkout: result.checkout });
+      return;
+    }
+    if (result.replay) {
+      req.log.info({ userId: auth.userId, orderId: result.order.id }, 'order.replayed');
+      res.status(200).json({ order: result.order });
+      return;
+    }
+    req.log.info(
+      { userId: auth.userId, orderId: result.order.id, reference: result.order.reference },
+      'order.placed',
+    );
+    res.status(201).json({ order: result.order });
+  };
+
+  /** POST /api/orders/payment-confirm → 201 { order } | 200 replay | 402/404/502 */
+  confirmPayment = async (req: Request, res: Response): Promise<void> => {
+    const auth = req.auth;
+    if (!auth) throw tokenRequired();
+    const input = parseBody(confirmPaymentSchema, req.body);
+    const result = await this.deps.orderingService.confirmPayment(auth.userId, input);
+
+    if (result.replay) {
+      req.log.info(
+        { userId: auth.userId, orderId: result.order.id },
+        'order.payment_confirm_replayed',
+      );
+      res.status(200).json({ order: result.order });
+      return;
+    }
+    req.log.info(
+      { userId: auth.userId, orderId: result.order.id, reference: result.order.reference },
+      'order.payment_confirmed',
+    );
+    res.status(201).json({ order: result.order });
   };
 }

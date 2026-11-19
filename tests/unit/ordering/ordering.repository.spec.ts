@@ -5,7 +5,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { OrderingRepository } from '../../../src/app/modules/ordering/ordering.repository.js';
+import { OrderingRepository, generateOrderReference } from '../../../src/app/modules/ordering/ordering.repository.js';
 import { buildTestConfig, closeDb, createTestDb } from '../../helpers/test-env.js';
 import type { Db } from '../../../src/lib/db/db.js';
 
@@ -256,5 +256,231 @@ describe('OrderingRepository.replaceCartWithLine (research D4)', () => {
 
     const lines = await repository.listLines(USER_A);
     expect(lines.map((l) => l.dishId)).toEqual([pizza]); // old lines GONE
+  });
+});
+
+// ── US3 (T022): order placement — snapshots, references, idempotency ────
+
+/** A valid NewOrder input for createOrderWithLines (customize per test). */
+function buildNewOrder(overrides: Partial<Parameters<
+  OrderingRepository['createOrderWithLines']
+>[0]> = {}): Parameters<OrderingRepository['createOrderWithLines']>[0] {
+  return {
+    userId: USER_A,
+    restaurantId: `${RESTAURANT_PREFIX}01`,
+    restaurantName: 'Cairo Grill',
+    deliveryAddress: '12 Talaat Harb St, Downtown, Cairo',
+    deliveryPhone: '+201234567890',
+    paymentMethod: 'cash_on_delivery',
+    paymentState: 'pay_on_delivery',
+    paymentReference: null,
+    idempotencyKey: null,
+    totalPiastres: 11000,
+    lines: [
+      {
+        dishId: `${ITEM_PREFIX}01`,
+        dishName: 'Koshary Plate',
+        unitPricePiastres: 5500,
+        quantity: 2,
+        lineTotalPiastres: 11000,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+describe('OrderingRepository.createOrderWithLines (US3, T022)', () => {
+  it('creates the order + SNAPSHOT lines in one call and returns the order', async () => {
+    await insertUser(USER_A);
+    await insertRestaurant(1, 'Cairo Grill');
+    const categoryId = await insertCategory(`${RESTAURANT_PREFIX}01`, 1);
+    await insertItem({ index: 1, categoryId, name: 'Koshary Plate' });
+
+    const order = await repository.createOrderWithLines(buildNewOrder());
+
+    expect(order.reference).toMatch(/^ORD-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/);
+    expect(order.restaurantName).toBe('Cairo Grill'); // snapshot, not a join
+    expect(order.status).toBe('placed');
+    expect(order.paymentState).toBe('pay_on_delivery');
+    expect(order.totalPiastres).toBe(11000);
+
+    const stored = await repository.findByIdWithLines(order.id);
+    expect(stored?.order.id).toBe(order.id);
+    expect(stored?.lines).toHaveLength(1);
+    // The SNAPSHOT columns (SC-004) — survive later menu edits.
+    expect(stored?.lines[0]).toMatchObject({
+      dishId: `${ITEM_PREFIX}01`,
+      dishName: 'Koshary Plate',
+      unitPricePiastres: 5500,
+      quantity: 2,
+      lineTotalPiastres: 11000,
+    });
+  });
+
+  it('empties the cart in the SAME transaction (FR-012)', async () => {
+    await insertUser(USER_A);
+    await insertRestaurant(1, 'Cairo Grill');
+    const categoryId = await insertCategory(`${RESTAURANT_PREFIX}01`, 1);
+    const dishId = await insertItem({ index: 1, categoryId, name: 'Koshary Plate' });
+    await repository.addLine(USER_A, dishId, 2);
+
+    await repository.createOrderWithLines(buildNewOrder(), { clearCartForUser: USER_A });
+
+    expect(await repository.listLines(USER_A)).toEqual([]);
+  });
+
+  it('keeps the cart when the caller does not ask for a clear', async () => {
+    await insertUser(USER_A);
+    await insertRestaurant(1, 'Cairo Grill');
+    const categoryId = await insertCategory(`${RESTAURANT_PREFIX}01`, 1);
+    const dishId = await insertItem({ index: 1, categoryId, name: 'Koshary Plate' });
+    await repository.addLine(USER_A, dishId, 2);
+
+    await repository.createOrderWithLines(buildNewOrder());
+
+    expect(await repository.listLines(USER_A)).toHaveLength(1);
+  });
+
+  it('enforces UNIQUE(reference) / UNIQUE(payment_reference) / UNIQUE(idempotency_key) at the DB (D7)', async () => {
+    await insertUser(USER_A);
+    await insertRestaurant(1, 'Cairo Grill');
+    const categoryId = await insertCategory(`${RESTAURANT_PREFIX}01`, 1);
+    await insertItem({ index: 1, categoryId, name: 'Koshary Plate' });
+
+    const base = buildNewOrder();
+    await db('orders').insert({
+      id: randomUUID(),
+      reference: 'ORD-TEST2345',
+      user_id: base.userId,
+      restaurant_id: base.restaurantId,
+      restaurant_name: base.restaurantName,
+      status: 'placed',
+      delivery_address: base.deliveryAddress,
+      delivery_phone: base.deliveryPhone,
+      payment_method: 'cash_on_delivery',
+      payment_state: 'pay_on_delivery',
+      payment_reference: 'pi_existing_1',
+      idempotency_key: 'eeeeeeee-1111-4111-8111-111111111111',
+      total_piastres: 11000,
+    });
+
+    const duplicate = async (column: string, value: string): Promise<void> => {
+      await expect(
+        db('orders').insert({
+          id: randomUUID(),
+          reference: 'ORD-DIFFERENT',
+          user_id: base.userId,
+          restaurant_id: base.restaurantId,
+          restaurant_name: base.restaurantName,
+          status: 'placed',
+          delivery_address: base.deliveryAddress,
+          delivery_phone: base.deliveryPhone,
+          payment_method: 'cash_on_delivery',
+          payment_state: 'pay_on_delivery',
+          payment_reference: 'pi_other_1',
+          idempotency_key: null,
+          total_piastres: 11000,
+          [column]: value,
+        }),
+      ).rejects.toMatchObject({ code: '23505' });
+    };
+
+    await duplicate('reference', 'ORD-TEST2345');
+    await duplicate('payment_reference', 'pi_existing_1');
+    await duplicate('idempotency_key', 'eeeeeeee-1111-4111-8111-111111111111');
+  });
+
+  it('generates DISTINCT unambiguous references (research D6)', () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 200; i += 1) {
+      const reference = generateOrderReference();
+      expect(reference).toMatch(/^ORD-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/);
+      seen.add(reference);
+    }
+    expect(seen.size).toBe(200); // no repeats across 200 draws
+  });
+});
+
+describe('OrderingRepository.findByIdempotencyKey / findByPaymentReference (US3, D7)', () => {
+  it('finds a placed order by its idempotency key — and misses a stranger\u2019s key', async () => {
+    await insertUser(USER_A);
+    await insertUser(USER_B);
+    await insertRestaurant(1, 'Cairo Grill');
+    const categoryId = await insertCategory(`${RESTAURANT_PREFIX}01`, 1);
+    await insertItem({ index: 1, categoryId, name: 'Koshary Plate' });
+
+    const key = 'eeeeeeee-2222-4222-8222-222222222222';
+    const placed = await repository.createOrderWithLines(
+      buildNewOrder({ idempotencyKey: key }),
+    );
+
+    // NOTE: capture first — `await lookup()?.id` would read `.id` off the
+    // PROMISE (a JS precedence trap: `await (p?.id)`), always undefined.
+    const found = await repository.findByIdempotencyKey(USER_A, key);
+    expect(found?.id).toBe(placed.id);
+    expect(await repository.findByIdempotencyKey(USER_B, key)).toBeNull(); // not theirs
+    expect(
+      await repository.findByIdempotencyKey(USER_A, 'eeeeeeee-3333-4333-8333-333333333333'),
+    ).toBeNull();
+  });
+
+  it('finds a paid order by its payment reference (idempotent confirm, D1/D7)', async () => {
+    await insertUser(USER_A);
+    await insertUser(USER_B);
+    await insertRestaurant(1, 'Cairo Grill');
+    const categoryId = await insertCategory(`${RESTAURANT_PREFIX}01`, 1);
+    await insertItem({ index: 1, categoryId, name: 'Koshary Plate' });
+
+    const placed = await repository.createOrderWithLines(
+      buildNewOrder({
+        paymentMethod: 'card',
+        paymentState: 'paid',
+        paymentReference: 'pi_test_123',
+      }),
+    );
+
+    // Same JS precedence trap as above — capture the awaited row first.
+    const found = await repository.findByPaymentReference(USER_A, 'pi_test_123');
+    expect(found?.id).toBe(placed.id);
+    expect(await repository.findByPaymentReference(USER_B, 'pi_test_123')).toBeNull();
+    expect(await repository.findByPaymentReference(USER_A, 'pi_missing')).toBeNull();
+  });
+});
+
+describe('OrderingRepository.listByUser (US3, FR-013)', () => {
+  it('lists ONLY the caller\u2019s orders, most recent first, paged', async () => {
+    await insertUser(USER_A);
+    await insertUser(USER_B);
+    await insertRestaurant(1, 'Cairo Grill');
+    const categoryId = await insertCategory(`${RESTAURANT_PREFIX}01`, 1);
+    await insertItem({ index: 1, categoryId, name: 'Koshary Plate' });
+
+    // Explicit placed_at values force a deterministic most-recent-first order.
+    const first = await repository.createOrderWithLines(
+      buildNewOrder({ totalPiastres: 1000 }),
+    );
+    await db('orders').update({ placed_at: new Date('2026-01-01T10:00:00Z') }).where({ id: first.id });
+    const second = await repository.createOrderWithLines(
+      buildNewOrder({ totalPiastres: 2000 }),
+    );
+    await db('orders').update({ placed_at: new Date('2026-01-02T10:00:00Z') }).where({ id: second.id });
+    await repository.createOrderWithLines(
+      buildNewOrder({ userId: USER_B, totalPiastres: 3000 }),
+    );
+
+    const page1 = await repository.listByUser(USER_A, 1, 1);
+    expect(page1.orders.map((o) => o.id)).toEqual([second.id]); // newest first
+    expect(page1.total).toBe(2);
+
+    const page2 = await repository.listByUser(USER_A, 2, 1);
+    expect(page2.orders.map((o) => o.id)).toEqual([first.id]); // the older one
+  });
+});
+
+describe('OrderingRepository.findByIdWithLines (US3)', () => {
+  it('returns null for an unknown order id (no existence leak)', async () => {
+    expect(
+      await repository.findByIdWithLines('eeeeeeee-4444-4444-8444-444444444444'),
+    ).toBeNull();
   });
 });
