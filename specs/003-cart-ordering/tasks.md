@@ -151,9 +151,9 @@ validates independently.
 
 **Purpose**: E2E journey, docs, and the done-gate
 
-- [ ] T036 Create `OrdersWeb/e2e/cart.spec.ts` (Playwright, mirrors `e2e/catalog.spec.ts` setup): signed-in COD journey — add → badge → cart adjust → checkout → confirmation → history; signed-out guard redirect; unavailable-dish block; card leg gated on `STRIPE_SECRET_KEY` presence (research D10)
-- [ ] T037 [P] Update root `README.md` API surface: cart + order endpoints, ordering module, `STRIPE_SECRET_KEY` env key, and the Stripe live-mode caveat (research D2)
-- [ ] T038 Run `specs/003-cart-ordering/quickstart.md` end-to-end and fix anything it surfaces (manual acceptance of US1–US4)
+- [X] T036 Create `OrdersWeb/e2e/cart.spec.ts` (Playwright, mirrors `e2e/catalog.spec.ts` setup): signed-in COD journey — add → badge → cart adjust → checkout → confirmation → history; signed-out guard redirect; unavailable-dish block; card leg gated on `STRIPE_SECRET_KEY` presence (research D10)
+- [X] T037 [P] Update root `README.md` API surface: cart + order endpoints, ordering module, `STRIPE_SECRET_KEY` env key, and the Stripe live-mode caveat (research D2)
+- [X] T038 Run `specs/003-cart-ordering/quickstart.md` end-to-end and fix anything it surfaces (manual acceptance of US1–US4)
 - [ ] T039 Full green gate + ship: API `npm run lint && npm run typecheck && npm test && npm run build`, web gates in `OrdersWeb/` (`npm.cmd run lint && npm.cmd run typecheck && npm.cmd run test && npm.cmd run build` + `npx.cmd playwright test e2e/cart.spec.ts`), CI green, then `npm run migrate` on Aiven prod + verify the live site
 
 ---
