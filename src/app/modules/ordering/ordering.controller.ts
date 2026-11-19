@@ -8,6 +8,7 @@
 import type { Request, Response } from 'express';
 import { tokenRequired } from '../../../lib/auth/guard.js';
 import { parseBody } from '../../../lib/validation/validate.js';
+import { parsePagingQuery } from '../catalog/catalog.dto.js';
 import {
   addLineSchema,
   checkoutSchema,
@@ -127,5 +128,25 @@ export class OrderingController {
       'order.payment_confirmed',
     );
     res.status(201).json({ order: result.order });
+  };
+
+  // ── US4 (T033): order history ──────────────────────────────────────────
+
+  /** GET /api/orders → 200 { orders, page, pageSize, total } (own orders only) */
+  listOrders = async (req: Request, res: Response): Promise<void> => {
+    const auth = req.auth;
+    if (!auth) throw tokenRequired();
+    const paging = parsePagingQuery(req.query);
+    const result = await this.deps.orderingService.listMyOrders(auth.userId, paging);
+    res.status(200).json(result);
+  };
+
+  /** GET /api/orders/:id → 200 { order } | 400 | 404 (foreign ids included) */
+  getOrder = async (req: Request, res: Response): Promise<void> => {
+    const auth = req.auth;
+    if (!auth) throw tokenRequired();
+    const orderId = parseIdParam(req.params.id, 'order');
+    const result = await this.deps.orderingService.getMyOrder(auth.userId, orderId);
+    res.status(200).json(result);
   };
 }

@@ -26,6 +26,7 @@ import {
   dishNotFound,
   dishUnavailable,
   emptyCart,
+  orderNotFound,
   paymentNotCompleted,
   paymentProviderError,
   paymentSessionNotFound,
@@ -54,6 +55,35 @@ export type CheckoutResult =
   | { kind: 'checkout'; checkout: { sessionId: string; checkoutUrl: string } };
 
 export type ConfirmPaymentResult = { order: PublicOrder; replay: boolean };
+
+/** US4 (T033): an order WITHOUT its lines — the lighter list contract. */
+export type OrderSummary = Omit<PublicOrder, 'lines'>;
+
+/** GET /api/orders → paged history context (catalog convention). */
+export type OrderHistoryResult = {
+  orders: OrderSummary[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
+/** The list's lighter public shape — same snapshots, no lines. */
+function toOrderSummary(order: Order): OrderSummary {
+  const publicOrder = toPublicOrder(order, []);
+  return {
+    id: publicOrder.id,
+    reference: publicOrder.reference,
+    restaurant: publicOrder.restaurant,
+    status: publicOrder.status,
+    paymentMethod: publicOrder.paymentMethod,
+    paymentState: publicOrder.paymentState,
+    paymentReference: publicOrder.paymentReference,
+    deliveryAddress: publicOrder.deliveryAddress,
+    deliveryPhone: publicOrder.deliveryPhone,
+    totalPiastres: publicOrder.totalPiastres,
+    placedAt: publicOrder.placedAt,
+  };
+}
 
 /**
  * The slice of the catalog public service the ordering service consumes —
@@ -233,6 +263,41 @@ export class OrderingService {
       lines: priced.lines,
     }, { clearCartForUser: userId });
     return { order: await this.hydrateOrder(placed), replay: false };
+  }
+
+  // ── US4 (T033): order history ──────────────────────────────────────────
+
+  /**
+   * GET /api/orders — the caller's own orders, most recent first, paged.
+   * Summaries carry no lines (light list); `total` is the caller's full count
+   * so the UI can paginate honestly (FR-013).
+   */
+  async listMyOrders(
+    userId: string,
+    paging: { page: number; pageSize: number },
+  ): Promise<OrderHistoryResult> {
+    const { orders, total } = await this.deps.orderingRepository.listByUser(
+      userId,
+      paging.page,
+      paging.pageSize,
+    );
+    return {
+      orders: orders.map(toOrderSummary),
+      page: paging.page,
+      pageSize: paging.pageSize,
+      total,
+    };
+  }
+
+  /**
+   * GET /api/orders/:id — one of the caller's orders with its snapshot lines
+   * (SC-004 — the immutable record). Another customer's id is the SAME 404
+   * as an unknown id: no existence leak (contract).
+   */
+  async getMyOrder(userId: string, orderId: string): Promise<{ order: PublicOrder }> {
+    const stored = await this.deps.orderingRepository.findByIdWithLines(orderId);
+    if (stored?.order.userId !== userId) throw orderNotFound();
+    return { order: toPublicOrder(stored.order, stored.lines) };
   }
 
   // ── US3 (T027) private helpers ─────────────────────────────────────────

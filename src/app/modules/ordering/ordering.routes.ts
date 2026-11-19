@@ -53,7 +53,9 @@ export function createOrderingRouter(deps: OrderingModuleDeps): Router {
   router.post('/orders', requireAuthGuard, orderingController.placeOrder);
   router.post('/orders/payment-confirm', requireAuthGuard, orderingController.confirmPayment);
 
-  // US4: order history endpoints land here (T033).
+  // US4: the caller's order history (T033).
+  router.get('/orders', requireAuthGuard, orderingController.listOrders);
+  router.get('/orders/:id', requireAuthGuard, orderingController.getOrder);
 
   return router;
 }

@@ -135,13 +135,13 @@ validates independently.
 
 > Write FIRST, confirm FAIL before implementing
 
-- [ ] T032 [P] [US4] Integration test `tests/integration/ordering/orders-list.spec.ts`: `GET /api/orders` → own orders only, most-recent-first, `page/pageSize/total` context (clamped per catalog convention); `GET /api/orders/:id` → full shape with lines; another user's order id → 404 `ORDER_NOT_FOUND` (no existence leak)
+- [X] T032 [P] [US4] Integration test `tests/integration/ordering/orders-list.spec.ts`: `GET /api/orders` → own orders only, most-recent-first, `page/pageSize/total` context (clamped per catalog convention); `GET /api/orders/:id` → full shape with lines; another user's order id → 404 `ORDER_NOT_FOUND` (no existence leak)
 
 ### Implementation for User Story 4
 
-- [ ] T033 [US4] Implement `listMyOrders` + `getMyOrder` (ownership-enforced) in `ordering.service.ts` + controller + routes (`GET /api/orders`, `GET /api/orders/:id`)
-- [ ] T034 [US4] Create `OrdersWeb/src/features/orders/screens/orders-list-screen.tsx` at `/orders` and `order-details-screen.tsx` at `/orders/:id` (both `RequireSignedIn` in `routes.tsx`): summaries with `ORD-` reference, restaurant, total, payment state, status; details reuse the confirmation layout; friendly empty state
-- [ ] T035 [P] [US4] Component tests `OrdersWeb/src/features/orders/screens/orders-list-screen.test.tsx` + `order-details-screen.test.tsx`: list rendering/order, empty state, details with snapshots, not-found state
+- [X] T033 [US4] Implement `listMyOrders` + `getMyOrder` (ownership-enforced) in `ordering.service.ts` + controller + routes (`GET /api/orders`, `GET /api/orders/:id`)
+- [X] T034 [US4] Create `OrdersWeb/src/features/orders/screens/orders-list-screen.tsx` at `/orders` and `order-details-screen.tsx` at `/orders/:id` (both `RequireSignedIn` in `routes.tsx`): summaries with `ORD-` reference, restaurant, total, payment state, status; details reuse the confirmation layout; friendly empty state
+- [X] T035 [P] [US4] Component tests `OrdersWeb/src/features/orders/screens/orders-list-screen.test.tsx` + `order-details-screen.test.tsx`: list rendering/order, empty state, details with snapshots, not-found state
 
 **Checkpoint**: US1–US4 functional — the full loop: browse → cart → checkout → history
 
