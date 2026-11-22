@@ -353,4 +353,57 @@ describe('OrderingService.confirmPayment (US3, D1)', () => {
     const rows = await db('orders').where({ user_id: USER_A }).select();
     expect(rows).toHaveLength(1); // unique payment_reference did its job
   });
+
+  it('treats a CONCURRENT confirm as a replay instead of a 500 (payment_reference race)', async () => {
+    const d = dish();
+    catalogSource.getOrderableDishes.mockResolvedValue([d]);
+    await repository.addLine(USER_A, d.id, 1);
+    paymentProvider.retrieveSession.mockResolvedValue({
+      paid: true,
+      paymentIntentId: 'pi_test_race',
+      metadata: {
+        userId: USER_A,
+        restaurantId: RESTAURANT_ID,
+        deliveryAddress: '12 Talaat Harb St, Downtown, Cairo',
+        deliveryPhone: '+201234567890',
+      },
+    });
+
+    // The OTHER request won the race and committed its order first.
+    const winner = await repository.createOrderWithLines({
+      userId: USER_A,
+      restaurantId: RESTAURANT_ID,
+      restaurantName: 'Cairo Grill',
+      deliveryAddress: '12 Talaat Harb St, Downtown, Cairo',
+      deliveryPhone: '+201234567890',
+      paymentMethod: 'card',
+      paymentState: 'paid',
+      paymentReference: 'pi_test_race',
+      idempotencyKey: null,
+      totalPiastres: 5500,
+      lines: [
+        {
+          dishId: d.id,
+          dishName: d.name,
+          unitPricePiastres: 5500,
+          quantity: 1,
+          lineTotalPiastres: 5500,
+        },
+      ],
+    });
+
+    // This request looked for the order BEFORE the winner committed (null),
+    // then hit the unique index on insert — it must recover, not 500.
+    vi.spyOn(repository, 'findByPaymentReference')
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(winner);
+
+    const result = await makeService().confirmPayment(USER_A, { sessionId: SESSION.sessionId });
+
+    expect(result.replay).toBe(true);
+    expect(result.order.id).toBe(winner.id);
+    const rows = await db('orders').where({ user_id: USER_A }).select();
+    expect(rows).toHaveLength(1);
+    expect(await repository.listLines(USER_A)).toHaveLength(1); // loser rolled back
+  });
 });

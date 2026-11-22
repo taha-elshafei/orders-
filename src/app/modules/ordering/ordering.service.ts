@@ -86,6 +86,17 @@ function toOrderSummary(order: Order): OrderSummary {
 }
 
 /**
+ * Postgres reports the LOSING side of a payment-reference race as a unique
+ * violation on `orders_payment_reference_unique`. Knex rethrows the raw driver
+ * error, so the guard reads the fields defensively from an unknown value.
+ */
+function isDuplicatePaymentReference(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const candidate = error as { code?: unknown; constraint?: unknown };
+  return candidate.code === '23505' && candidate.constraint === 'orders_payment_reference_unique';
+}
+
+/**
  * The slice of the catalog public service the ordering service consumes —
  * the narrow interface from research D8 (production wiring: CatalogPublicService;
  * tests may double THIS contract).
@@ -249,19 +260,36 @@ export class OrderingService {
     // The money taken must match recorded lines — snapshot the CURRENT
     // priced cart and clear it in the SAME transaction (FR-012).
     const priced = await this.priceCartForCheckout(userId);
-    const placed = await this.deps.orderingRepository.createOrderWithLines({
-      userId,
-      restaurantId: priced.restaurant.id,
-      restaurantName: priced.restaurant.name,
-      deliveryAddress: retrieved.metadata.deliveryAddress,
-      deliveryPhone: retrieved.metadata.deliveryPhone,
-      paymentMethod: 'card',
-      paymentState: 'paid',
-      paymentReference: retrieved.paymentIntentId,
-      idempotencyKey: null,
-      totalPiastres: priced.totalPiastres,
-      lines: priced.lines,
-    }, { clearCartForUser: userId });
+    const paymentIntentId = retrieved.paymentIntentId;
+    let placed: Awaited<ReturnType<typeof this.deps.orderingRepository.createOrderWithLines>>;
+    try {
+      placed = await this.deps.orderingRepository.createOrderWithLines({
+        userId,
+        restaurantId: priced.restaurant.id,
+        restaurantName: priced.restaurant.name,
+        deliveryAddress: retrieved.metadata.deliveryAddress,
+        deliveryPhone: retrieved.metadata.deliveryPhone,
+        paymentMethod: 'card',
+        paymentState: 'paid',
+        paymentReference: paymentIntentId,
+        idempotencyKey: null,
+        totalPiastres: priced.totalPiastres,
+        lines: priced.lines,
+      }, { clearCartForUser: userId });
+    } catch (error) {
+      // Two confirms can race PAST the lookup above (StrictMode's doubled
+      // effect, two tabs, a retry). The unique index on payment_reference
+      // picks one winner; the loser must return that order as a replay
+      // instead of surfacing a 500 (observed in the live Stripe return).
+      if (isDuplicatePaymentReference(error)) {
+        const raced = await this.deps.orderingRepository.findByPaymentReference(
+          userId,
+          paymentIntentId,
+        );
+        if (raced !== null) return { order: await this.hydrateOrder(raced), replay: true };
+      }
+      throw error;
+    }
     return { order: await this.hydrateOrder(placed), replay: false };
   }
 
