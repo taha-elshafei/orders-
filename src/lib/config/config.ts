@@ -31,11 +31,13 @@ const envSchema = z.object({
   PASSWORD_MIN_LENGTH: z.coerce.number().int().min(6).max(128).default(8),
   APP_BASE_URL: z.string().url().default('http://localhost:3000'),
 
-  MAIL_TRANSPORT: z.enum(['console', 'smtp']).default('console'),
+  MAIL_TRANSPORT: z.enum(['console', 'smtp', 'resend']).default('console'),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
+  // Resend HTTPS API (managed hosts block outbound SMTP ports).
+  RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().default('Orders API <no-reply@orders.local>'),
 
   RATE_LOGIN_MAX: z.coerce.number().int().min(1).default(5),
@@ -55,6 +57,24 @@ const envSchema = z.object({
   // Payments (Stripe adapter, 003-cart-ordering): test-mode key only.
   // Optional — card checkout degrades to PAYMENT_PROVIDER_ERROR when absent.
   STRIPE_SECRET_KEY: z.string().min(1).optional(),
+});
+
+/** Transport-specific requirements: fail fast at boot instead of at first email. */
+const envSchemaChecked = envSchema.superRefine((env, ctx) => {
+  if (env.MAIL_TRANSPORT === 'resend' && (env.RESEND_API_KEY ?? '').length === 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['RESEND_API_KEY'],
+      message: 'RESEND_API_KEY is required when MAIL_TRANSPORT=resend',
+    });
+  }
+  if (env.MAIL_TRANSPORT === 'smtp' && (env.SMTP_HOST ?? '').length === 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['SMTP_HOST'],
+      message: 'SMTP_HOST is required when MAIL_TRANSPORT=smtp',
+    });
+  }
 });
 
 export type AppConfig = {
@@ -79,11 +99,13 @@ export type AppConfig = {
     passwordMinLength: number;
   };
   mail: {
-    transport: 'console' | 'smtp';
+    transport: 'console' | 'smtp' | 'resend';
     host?: string;
     port: number;
     user?: string;
     password?: string;
+    /** Resend HTTPS API key (MAIL_TRANSPORT=resend). */
+    resendApiKey?: string;
     from: string;
   };
   rate: {
@@ -108,7 +130,7 @@ export type AppConfig = {
 
 /** Parses a raw environment object into a typed AppConfig (throws on invalid). */
 export function createConfig(env: NodeJS.ProcessEnv): AppConfig {
-  const parsed = envSchema.parse(env);
+  const parsed = envSchemaChecked.parse(env);
   return {
     env: parsed.NODE_ENV,
     port: parsed.PORT,
@@ -136,6 +158,7 @@ export function createConfig(env: NodeJS.ProcessEnv): AppConfig {
       port: parsed.SMTP_PORT,
       user: parsed.SMTP_USER,
       password: parsed.SMTP_PASSWORD,
+      resendApiKey: parsed.RESEND_API_KEY,
       from: parsed.MAIL_FROM,
     },
     rate: {

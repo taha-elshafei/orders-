@@ -14,6 +14,7 @@ import {
   verifyPassword,
 } from '../../../lib/auth/password.js';
 import { generateOpaqueToken, hashToken } from '../../../lib/auth/tokens.js';
+import { logger } from '../../../lib/logger/logger.js';
 import type { Mailer } from '../../../pkg/mailer/mailer.js';
 import type { AuthTokensRepository } from './auth-tokens.repository.js';
 import type { SessionsRepository } from './sessions.repository.js';
@@ -77,6 +78,19 @@ export class UsersService {
   constructor(private readonly deps: UsersServiceDeps) {}
 
   /**
+   * Sends a transactional email without turning a delivery failure into a 500:
+   * the account/token is already committed and the user can always resend.
+   * Failures are logged (mail.delivery_failed) for diagnosis.
+   */
+  private async deliver(action: () => Promise<void>): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      logger.warn({ err: error }, 'mail.delivery_failed');
+    }
+  }
+
+  /**
    * US1: validates the password policy server-side, creates a pending-
    * verification customer with a UUID id, issues a single-use verification
    * token, and sends the verification email. Returns the public user shape.
@@ -122,7 +136,7 @@ export class UsersService {
       tokenHash: hashToken(rawToken),
       expiresAt: new Date(Date.now() + ttlToMs(this.deps.config.auth.verifyTokenTtl)),
     });
-    await this.deps.mailer.sendVerificationEmail(created, rawToken);
+    await this.deliver(() => this.deps.mailer.sendVerificationEmail(created, rawToken));
 
     return toPublicUser(created);
   }
@@ -174,7 +188,7 @@ export class UsersService {
       tokenHash: hashToken(rawToken),
       expiresAt: new Date(Date.now() + ttlToMs(this.deps.config.auth.verifyTokenTtl)),
     });
-    await this.deps.mailer.sendVerificationEmail(user, rawToken);
+    await this.deliver(() => this.deps.mailer.sendVerificationEmail(user, rawToken));
     return { sent: true };
   }
 
@@ -288,7 +302,7 @@ export class UsersService {
       tokenHash: hashToken(rawToken),
       expiresAt: new Date(Date.now() + ttlToMs(this.deps.config.auth.resetTokenTtl)),
     });
-    await this.deps.mailer.sendPasswordResetEmail(user, rawToken);
+    await this.deliver(() => this.deps.mailer.sendPasswordResetEmail(user, rawToken));
     return { sent: true };
   }
 

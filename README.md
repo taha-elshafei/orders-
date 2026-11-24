@@ -126,7 +126,7 @@ src/
 │   ├── config/  logger/  error/  db/  validation/
 │   ├── http/    # server factory (CORS allow-list), error middleware, rate limiter
 │   └── auth/    # password (scrypt), jwt (jose), opaque tokens, guards
-└── pkg/            # external adapters (mailer console/SMTP, payment Stripe)
+└── pkg/            # external adapters (mailer console/SMTP/Resend, payment Stripe)
 migrations/         # versioned Knex migrations
 migrations-seed/    # administrative seeds (seed-admin, seed-catalog)
 ```

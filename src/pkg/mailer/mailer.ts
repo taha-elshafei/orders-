@@ -2,7 +2,8 @@
  * External mail adapter (T023) — the platform's email integration lives in
  * `pkg/` per the constitution: modules never touch the transport directly.
  * Transports: `console` (dev: emails land in the structured log, zero external
- * deps) and `smtp` (production path, real SMTP credentials from config).
+ * deps), `smtp` (classic SMTP credentials) and `resend` (HTTPS API — managed
+ * hosts such as Railway block outbound SMTP ports, so production uses this).
  * Every sent message is also recorded in `mailOutbox` (test seam, US1+).
  */
 import nodemailer from 'nodemailer';
@@ -19,7 +20,14 @@ export type Mailer = {
   sendPasswordResetEmail(user: { email: string }, token: string): Promise<void>;
 };
 
-export function createMailer(config: AppConfig): Mailer {
+const RESEND_ENDPOINT = 'https://api.resend.com/emails';
+const RESEND_TIMEOUT_MS = 10_000;
+
+/** Injected for tests; production uses the global fetch (Node >= 22). */
+type MailerDeps = { fetchImpl?: typeof fetch };
+
+export function createMailer(config: AppConfig, deps: MailerDeps = {}): Mailer {
+  const doFetch = deps.fetchImpl ?? fetch;
   const smtp =
     config.mail.transport === 'smtp'
       ? nodemailer.createTransport({
@@ -33,8 +41,32 @@ export function createMailer(config: AppConfig): Mailer {
         })
       : null;
 
+  async function sendViaResend(to: string, subject: string, html: string): Promise<void> {
+    const response = await doFetch(RESEND_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${config.mail.resendApiKey ?? ''}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ from: config.mail.from, to: [to], subject, html }),
+      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      logger.error(
+        { status: response.status, detail: detail.slice(0, 300) },
+        'mail.resend_send_failed',
+      );
+      throw new Error(`Resend rejected the email (HTTP ${response.status})`);
+    }
+  }
+
   async function send(to: string, subject: string, html: string, link?: string): Promise<void> {
     mailOutbox.push({ to, subject, link });
+    if (config.mail.transport === 'resend') {
+      await sendViaResend(to, subject, html);
+      return;
+    }
     if (!smtp) {
       // Dev console transport: the link must be visible in the log (quickstart S1/S5).
       logger.info({ to, subject, link }, 'mail.sent_via_console_transport');
