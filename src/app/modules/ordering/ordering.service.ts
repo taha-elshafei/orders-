@@ -121,10 +121,13 @@ export class OrderingService {
    * explicitly replaces (FR-003, research D4).
    */
   async addToCart(userId: string, input: AddLineInput): Promise<CartResult> {
-    const dish = await this.requireOrderableDish(input.dishId);
+    // The dish lookup and the current lines are independent — one round trip
+    // instead of two (each costs a full DB RTT on managed Postgres).
+    const [dish, existingLines] = await Promise.all([
+      this.requireOrderableDish(input.dishId),
+      this.deps.orderingRepository.listLines(userId),
+    ]);
     if (!dish.isAvailable) throw dishUnavailable();
-
-    const existingLines = await this.deps.orderingRepository.listLines(userId);
     if (existingLines.length > 0) {
       const current = await this.resolveCurrentRestaurant(
         existingLines.map((line) => line.dishId),

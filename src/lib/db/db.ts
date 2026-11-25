@@ -21,7 +21,10 @@ export function createDb(config: AppConfig): Db {
       // the connection is still encrypted.
       ssl: config.db.ssl ? { rejectUnauthorized: false } : undefined,
     },
-    pool: { min: 0, max: 10 },
+    // min:1 keeps a warm connection so the first request after an idle gap
+    // does not pay a fresh TLS handshake to the managed provider; the longer
+    // idle timeout keeps it open through quiet periods.
+    pool: { min: 1, max: 10, idleTimeoutMillis: 60_000 },
     migrations: {
       directory: 'migrations',
       extension: 'ts',
