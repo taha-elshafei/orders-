@@ -29,7 +29,6 @@ const envSchema = z.object({
   VERIFY_TOKEN_TTL: z.string().regex(TTL_PATTERN, 'TTL format: <n>s|m|h|d').default('24h'),
   RESET_TOKEN_TTL: z.string().regex(TTL_PATTERN, 'TTL format: <n>s|m|h|d').default('1h'),
   PASSWORD_MIN_LENGTH: z.coerce.number().int().min(6).max(128).default(8),
-  APP_BASE_URL: z.string().url().default('http://localhost:3000'),
 
   MAIL_TRANSPORT: z.enum(['console', 'smtp', 'resend']).default('console'),
   SMTP_HOST: z.string().optional(),
@@ -47,8 +46,9 @@ const envSchema = z.object({
 
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
 
-  // Where the WEB app lives — Stripe's success/cancel URLs point here
-  // (003-cart-ordering, research D1).
+  // Where the WEB app lives — the SPA origin. ONE variable drives every
+  // URL the API hands out: emailed verification/reset links and Stripe's
+  // success/cancel URLs (003-cart-ordering, research D1).
   WEB_BASE_URL: z.string().url().default('http://localhost:5173'),
 
   ADMIN_EMAIL: z.string().email().optional(),
@@ -80,7 +80,6 @@ const envSchemaChecked = envSchema.superRefine((env, ctx) => {
 export type AppConfig = {
   env: 'development' | 'test' | 'production';
   port: number;
-  baseUrl: string;
   db: {
     client: 'pg';
     host: string;
@@ -134,7 +133,6 @@ export function createConfig(env: NodeJS.ProcessEnv): AppConfig {
   return {
     env: parsed.NODE_ENV,
     port: parsed.PORT,
-    baseUrl: parsed.APP_BASE_URL,
     db: {
       client: parsed.DB_CLIENT,
       host: parsed.DB_HOST,

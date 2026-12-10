@@ -81,7 +81,7 @@ export function createMailer(config: AppConfig, deps: MailerDeps = {}): Mailer {
   return {
     async sendVerificationEmail(user, token) {
       // /verify is the WEB app's route (the link opens the frontend screen).
-      const link = `${config.baseUrl}/verify?token=${encodeURIComponent(token)}`;
+      const link = `${config.webBaseUrl}/verify?token=${encodeURIComponent(token)}`;
       await send(
         user.email,
         'Verify your email — Orders API',
@@ -91,7 +91,7 @@ export function createMailer(config: AppConfig, deps: MailerDeps = {}): Mailer {
     },
     async sendPasswordResetEmail(user, token) {
       // /reset is the WEB app's route (the link opens the frontend screen).
-      const link = `${config.baseUrl}/reset?token=${encodeURIComponent(token)}`;
+      const link = `${config.webBaseUrl}/reset?token=${encodeURIComponent(token)}`;
       await send(
         user.email,
         'Reset your password — Orders API',

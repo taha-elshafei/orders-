@@ -11,7 +11,7 @@ function resendConfig() {
     MAIL_TRANSPORT: 'resend',
     RESEND_API_KEY: 're_test_123',
     MAIL_FROM: 'Orders <no-reply@example.com>',
-    APP_BASE_URL: 'https://orders-web-ashy.vercel.app',
+    WEB_BASE_URL: 'https://orders-web-ashy.vercel.app',
   });
 }
 
@@ -90,7 +90,7 @@ describe('createMailer — console transport', () => {
   it('never touches the network and keeps the link for local/dev', async () => {
     const fetchImpl = fakeFetch({ ok: true });
     const mailer = createMailer(
-      buildTestConfig({ APP_BASE_URL: 'http://localhost:5173' }),
+      buildTestConfig({ WEB_BASE_URL: 'http://localhost:5173' }),
       { fetchImpl },
     );
 
