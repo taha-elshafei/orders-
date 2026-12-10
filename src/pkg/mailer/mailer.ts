@@ -2,9 +2,10 @@
  * External mail adapter (T023) — the platform's email integration lives in
  * `pkg/` per the constitution: modules never touch the transport directly.
  * Transports: `console` (dev: emails land in the structured log, zero external
- * deps), `smtp` (classic SMTP credentials) and `resend` (HTTPS API — managed
- * hosts such as Railway block outbound SMTP ports, so production uses this).
- * Every sent message is also recorded in `mailOutbox` (test seam, US1+).
+ * deps), `smtp` (classic SMTP credentials), `resend` and `brevo` (HTTPS APIs —
+ * managed hosts such as Railway block outbound SMTP ports, so production uses
+ * one of those). Every sent message is also recorded in `mailOutbox` (test
+ * seam, US1+).
  */
 import nodemailer from 'nodemailer';
 import type { AppConfig } from '../../lib/config/config.js';
@@ -21,7 +22,20 @@ export type Mailer = {
 };
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
-const RESEND_TIMEOUT_MS = 10_000;
+const BREVO_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
+const MAIL_TIMEOUT_MS = 10_000;
+
+/**
+ * "Orders <no-reply@example.com>" → Brevo's `sender` object. A bare address is
+ * accepted too, so MAIL_FROM works for both transports unchanged.
+ */
+function parseSender(from: string): { name?: string; email: string } {
+  const match = /^\s*(.*?)\s*<([^<>]+)>\s*$/.exec(from);
+  if (match === null) return { email: from.trim() };
+  const name = (match[1] ?? '').trim();
+  const email = (match[2] ?? from).trim();
+  return name.length > 0 ? { name, email } : { email };
+}
 
 /** Injected for tests; production uses the global fetch (Node >= 22). */
 type MailerDeps = { fetchImpl?: typeof fetch };
@@ -49,7 +63,7 @@ export function createMailer(config: AppConfig, deps: MailerDeps = {}): Mailer {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ from: config.mail.from, to: [to], subject, html }),
-      signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+      signal: AbortSignal.timeout(MAIL_TIMEOUT_MS),
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
@@ -61,10 +75,40 @@ export function createMailer(config: AppConfig, deps: MailerDeps = {}): Mailer {
     }
   }
 
+  async function sendViaBrevo(to: string, subject: string, html: string): Promise<void> {
+    const response = await doFetch(BREVO_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'api-key': config.mail.brevoApiKey ?? '',
+        'Content-Type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: parseSender(config.mail.from),
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+      }),
+      signal: AbortSignal.timeout(MAIL_TIMEOUT_MS),
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '');
+      logger.error(
+        { status: response.status, detail: detail.slice(0, 300) },
+        'mail.brevo_send_failed',
+      );
+      throw new Error(`Brevo rejected the email (HTTP ${response.status})`);
+    }
+  }
+
   async function send(to: string, subject: string, html: string, link?: string): Promise<void> {
     mailOutbox.push({ to, subject, link });
     if (config.mail.transport === 'resend') {
       await sendViaResend(to, subject, html);
+      return;
+    }
+    if (config.mail.transport === 'brevo') {
+      await sendViaBrevo(to, subject, html);
       return;
     }
     if (!smtp) {

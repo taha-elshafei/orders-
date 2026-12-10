@@ -30,13 +30,17 @@ const envSchema = z.object({
   RESET_TOKEN_TTL: z.string().regex(TTL_PATTERN, 'TTL format: <n>s|m|h|d').default('1h'),
   PASSWORD_MIN_LENGTH: z.coerce.number().int().min(6).max(128).default(8),
 
-  MAIL_TRANSPORT: z.enum(['console', 'smtp', 'resend']).default('console'),
+  MAIL_TRANSPORT: z.enum(['console', 'smtp', 'resend', 'brevo']).default('console'),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
   // Resend HTTPS API (managed hosts block outbound SMTP ports).
   RESEND_API_KEY: z.string().optional(),
+  // Brevo HTTPS API. Brevo accepts a SINGLE verified sender address, so it
+  // can deliver to any recipient without owning a domain (Resend's shared
+  // onboarding domain cannot).
+  BREVO_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().default('Orders API <no-reply@orders.local>'),
 
   RATE_LOGIN_MAX: z.coerce.number().int().min(1).default(5),
@@ -66,6 +70,13 @@ const envSchemaChecked = envSchema.superRefine((env, ctx) => {
       code: 'custom',
       path: ['RESEND_API_KEY'],
       message: 'RESEND_API_KEY is required when MAIL_TRANSPORT=resend',
+    });
+  }
+  if (env.MAIL_TRANSPORT === 'brevo' && (env.BREVO_API_KEY ?? '').length === 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['BREVO_API_KEY'],
+      message: 'BREVO_API_KEY is required when MAIL_TRANSPORT=brevo',
     });
   }
   if (env.MAIL_TRANSPORT === 'smtp' && (env.SMTP_HOST ?? '').length === 0) {
@@ -98,13 +109,15 @@ export type AppConfig = {
     passwordMinLength: number;
   };
   mail: {
-    transport: 'console' | 'smtp' | 'resend';
+    transport: 'console' | 'smtp' | 'resend' | 'brevo';
     host?: string;
     port: number;
     user?: string;
     password?: string;
     /** Resend HTTPS API key (MAIL_TRANSPORT=resend). */
     resendApiKey?: string;
+    /** Brevo HTTPS API key (MAIL_TRANSPORT=brevo). */
+    brevoApiKey?: string;
     from: string;
   };
   rate: {
@@ -157,6 +170,7 @@ export function createConfig(env: NodeJS.ProcessEnv): AppConfig {
       user: parsed.SMTP_USER,
       password: parsed.SMTP_PASSWORD,
       resendApiKey: parsed.RESEND_API_KEY,
+      brevoApiKey: parsed.BREVO_API_KEY,
       from: parsed.MAIL_FROM,
     },
     rate: {
