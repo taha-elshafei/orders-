@@ -33,11 +33,11 @@ export {
 } from '../../../lib/auth/guard.js';
 
 export function tokenAlreadyUsed(): AppError {
-  return new AppError('TOKEN_ALREADY_USED', 400, 'This link was already used.');
+  return new AppError('TOKEN_ALREADY_USED', 400, 'This code was already used.');
 }
 
 export function tokenInvalidOrExpired(): AppError {
-  return new AppError('TOKEN_INVALID_OR_EXPIRED', 400, 'This link is invalid or has expired.');
+  return new AppError('TOKEN_INVALID_OR_EXPIRED', 400, 'This code is invalid or has expired.');
 }
 
 export function sessionReuseDetected(): AppError {
