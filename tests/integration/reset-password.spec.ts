@@ -37,11 +37,10 @@ afterAll(async () => {
   await closeDb(db);
 });
 
-function tokenFromLink(link: string | undefined): string {
-  if (!link) throw new Error('Expected a link in the mail outbox entry.');
-  const token = new URL(link).searchParams.get('token');
-  if (!token) throw new Error(`Expected a token in link: ${link}`);
-  return token;
+function codeFromOutbox(index = 0): string {
+  const code = mailOutbox[index]?.code;
+  if (!code) throw new Error('Expected a code in the mail outbox entry.');
+  return code;
 }
 
 async function registerAndVerify(email: string): Promise<void> {
@@ -49,12 +48,11 @@ async function registerAndVerify(email: string): Promise<void> {
     .post('/api/auth/register')
     .send({ name: 'Abdullah', email, password: 'passw0rd123' });
   if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${reg.text}`);
-  const link = mailOutbox[0]?.link;
-  if (!link) throw new Error('verification link missing from outbox');
-  const token = new URL(link).searchParams.get('token');
-  if (!token) throw new Error('token missing from verification link');
+  const code = codeFromOutbox();
   mailOutbox.length = 0;
-  const verify = await request(app).post('/api/auth/verify-email').send({ token });
+  const verify = await request(app)
+    .post('/api/auth/verify-email')
+    .send({ email, code });
   if (verify.status !== 200) throw new Error(`verify failed: ${verify.status}`);
 }
 
@@ -123,11 +121,11 @@ describe('POST /api/auth/reset-password', () => {
       .post('/api/auth/forgot-password')
       .send({ email: 'reset@example.com' });
     expect(forgot.status).toBe(202);
-    const token = tokenFromLink(mailOutbox[0]?.link);
+    const code = codeFromOutbox();
 
     const reset = await request(app)
       .post('/api/auth/reset-password')
-      .send({ token, password: 'newPassw0rd999' });
+      .send({ email: 'reset@example.com', code, password: 'newPassw0rd999' });
 
     expect(reset.status).toBe(200);
     expect(reset.body).toEqual({ reset: true });
@@ -159,20 +157,20 @@ describe('POST /api/auth/reset-password', () => {
     // The reset token is single-use.
     const reuse = await request(app)
       .post('/api/auth/reset-password')
-      .send({ token, password: 'anotherPass1' });
+      .send({ email: 'reset@example.com', code, password: 'anotherPass1' });
     expect(reuse.status).toBe(400);
-    expect((reuse.body as ApiErrorBody).error.code).toBe('TOKEN_ALREADY_USED');
+    expect((reuse.body as ApiErrorBody).error.code).toBe('TOKEN_INVALID_OR_EXPIRED');
   });
 
   it('rejects a weak new password with policy details (400 VALIDATION_ERROR)', async () => {
     await registerAndVerify('weak@example.com');
     mailOutbox.length = 0;
     await request(app).post('/api/auth/forgot-password').send({ email: 'weak@example.com' });
-    const token = tokenFromLink(mailOutbox[0]?.link);
+    const code = codeFromOutbox();
 
     const res = await request(app)
       .post('/api/auth/reset-password')
-      .send({ token, password: '12345678' });
+      .send({ email: 'weak@example.com', code, password: '12345678' });
 
     expect(res.status).toBe(400);
     const body = res.body as ApiErrorBody;
@@ -184,23 +182,23 @@ describe('POST /api/auth/reset-password', () => {
     await registerAndVerify('expired@example.com');
     mailOutbox.length = 0;
     await request(app).post('/api/auth/forgot-password').send({ email: 'expired@example.com' });
-    const token = tokenFromLink(mailOutbox[0]?.link);
+    const code = codeFromOutbox();
     await db('auth_tokens').update({
       expires_at: new Date(Date.now() - 1_000),
     });
 
     const res = await request(app)
       .post('/api/auth/reset-password')
-      .send({ token, password: 'newPassw0rd999' });
+      .send({ email: 'expired@example.com', code, password: 'newPassw0rd999' });
 
     expect(res.status).toBe(400);
     expect((res.body as ApiErrorBody).error.code).toBe('TOKEN_INVALID_OR_EXPIRED');
   });
 
-  it('rejects an unknown token (400 TOKEN_INVALID_OR_EXPIRED)', async () => {
+  it('rejects an unknown email/code (400 TOKEN_INVALID_OR_EXPIRED)', async () => {
     const res = await request(app)
       .post('/api/auth/reset-password')
-      .send({ token: 'totally-unknown-reset-token', password: 'newPassw0rd999' });
+      .send({ email: 'ghost@example.com', code: '123456', password: 'newPassw0rd999' });
 
     expect(res.status).toBe(400);
     expect((res.body as ApiErrorBody).error.code).toBe('TOKEN_INVALID_OR_EXPIRED');
@@ -209,11 +207,13 @@ describe('POST /api/auth/reset-password', () => {
   it('rejects a malformed body with field details (400 VALIDATION_ERROR)', async () => {
     const res = await request(app)
       .post('/api/auth/reset-password')
-      .send({ token: 'some-token' }); // password missing
+      .send({ code: '123456' }); // email and password missing
 
     expect(res.status).toBe(400);
     const body = res.body as ApiErrorBody;
     expect(body.error.code).toBe('VALIDATION_ERROR');
-    expect(body.error.details.map((d) => d.field)).toContain('password');
+    expect(body.error.details.map((d) => d.field)).toEqual(
+      expect.arrayContaining(['email', 'password']),
+    );
   });
 });

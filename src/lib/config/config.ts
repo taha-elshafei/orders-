@@ -26,8 +26,9 @@ const envSchema = z.object({
     .min(16, 'JWT_SECRET must be at least 16 characters (use a long random string)'),
   ACCESS_TOKEN_TTL: z.string().regex(TTL_PATTERN, 'TTL format: <n>s|m|h|d').default('15m'),
   REFRESH_TOKEN_TTL: z.string().regex(TTL_PATTERN, 'TTL format: <n>s|m|h|d').default('7d'),
-  VERIFY_TOKEN_TTL: z.string().regex(TTL_PATTERN, 'TTL format: <n>s|m|h|d').default('24h'),
-  RESET_TOKEN_TTL: z.string().regex(TTL_PATTERN, 'TTL format: <n>s|m|h|d').default('1h'),
+  // Emailed one-time codes (registration verification + password reset).
+  AUTH_CODE_TTL: z.string().regex(TTL_PATTERN, 'TTL format: <n>s|m|h|d').default('10m'),
+  AUTH_CODE_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
   PASSWORD_MIN_LENGTH: z.coerce.number().int().min(6).max(128).default(8),
 
   MAIL_TRANSPORT: z.enum(['console', 'smtp', 'resend', 'brevo']).default('console'),
@@ -104,8 +105,8 @@ export type AppConfig = {
     jwtSecret: string;
     accessTokenTtl: string;
     refreshTokenTtl: string;
-    verifyTokenTtl: string;
-    resetTokenTtl: string;
+    codeTtl: string;
+    codeMaxAttempts: number;
     passwordMinLength: number;
   };
   mail: {
@@ -159,8 +160,8 @@ export function createConfig(env: NodeJS.ProcessEnv): AppConfig {
       jwtSecret: parsed.JWT_SECRET,
       accessTokenTtl: parsed.ACCESS_TOKEN_TTL,
       refreshTokenTtl: parsed.REFRESH_TOKEN_TTL,
-      verifyTokenTtl: parsed.VERIFY_TOKEN_TTL,
-      resetTokenTtl: parsed.RESET_TOKEN_TTL,
+      codeTtl: parsed.AUTH_CODE_TTL,
+      codeMaxAttempts: parsed.AUTH_CODE_MAX_ATTEMPTS,
       passwordMinLength: parsed.PASSWORD_MIN_LENGTH,
     },
     mail: {

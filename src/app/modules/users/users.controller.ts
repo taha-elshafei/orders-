@@ -49,7 +49,7 @@ export class UsersController {
   /** POST /api/auth/verify-email → 200 { verified: true } | 400 (contract) */
   verifyEmail = async (req: Request, res: Response): Promise<void> => {
     const input = parseBody(verifyEmailSchema, req.body);
-    await this.deps.usersService.verifyEmail(input.token);
+    await this.deps.usersService.verifyEmail(input.email, input.code);
     req.log.info({ code: 'email_verified' }, 'auth.verify_email');
     res.status(200).json({ verified: true });
   };
@@ -127,7 +127,11 @@ export class UsersController {
   /** POST /api/auth/reset-password → 200 { reset: true } | 400 (contract) */
   resetPassword = async (req: Request, res: Response): Promise<void> => {
     const input = parseBody(resetPasswordSchema, req.body);
-    const result = await this.deps.usersService.resetPassword(input.token, input.password);
+    const result = await this.deps.usersService.resetPassword(
+      input.email,
+      input.code,
+      input.password,
+    );
     req.log.info({ code: 'reset_completed' }, 'auth.password_reset.completed');
     res.status(200).json({ reset: result.reset });
   };

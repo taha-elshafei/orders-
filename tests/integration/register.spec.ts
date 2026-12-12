@@ -59,7 +59,8 @@ describe('POST /api/auth/register', () => {
     expect(JSON.stringify(body)).not.toContain('password_hash');
     // A verification email was sent (console transport records it in the outbox).
     expect(mailOutbox.length).toBe(1);
-    expect(mailOutbox[0]?.subject).toMatch(/verify/i);
+    expect(mailOutbox[0]?.subject).toMatch(/verification code/i);
+    expect(mailOutbox[0]?.code).toMatch(/^[0-9]{6}$/);
   });
 
   it('rejects a duplicate email case-insensitively', async () => {

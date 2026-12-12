@@ -11,14 +11,14 @@ import nodemailer from 'nodemailer';
 import type { AppConfig } from '../../lib/config/config.js';
 import { logger } from '../../lib/logger/logger.js';
 
-export type SentMail = { to: string; subject: string; link?: string };
+export type SentMail = { to: string; subject: string; code?: string; link?: string };
 
 /** In-memory record of sent mail — used by integration tests only. */
 export const mailOutbox: SentMail[] = [];
 
 export type Mailer = {
-  sendVerificationEmail(user: { email: string }, token: string): Promise<void>;
-  sendPasswordResetEmail(user: { email: string }, token: string): Promise<void>;
+  sendVerificationEmail(user: { email: string }, code: string): Promise<void>;
+  sendPasswordResetEmail(user: { email: string }, code: string): Promise<void>;
 };
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
@@ -42,6 +42,10 @@ type MailerDeps = { fetchImpl?: typeof fetch };
 
 export function createMailer(config: AppConfig, deps: MailerDeps = {}): Mailer {
   const doFetch = deps.fetchImpl ?? fetch;
+  // "10m" → "10 minutes" so the email text tracks AUTH_CODE_TTL.
+  const codeTtlMinutes = config.auth.codeTtl.endsWith('m')
+    ? `${config.auth.codeTtl.slice(0, -1)} minutes`
+    : config.auth.codeTtl;
   const smtp =
     config.mail.transport === 'smtp'
       ? nodemailer.createTransport({
@@ -101,8 +105,8 @@ export function createMailer(config: AppConfig, deps: MailerDeps = {}): Mailer {
     }
   }
 
-  async function send(to: string, subject: string, html: string, link?: string): Promise<void> {
-    mailOutbox.push({ to, subject, link });
+  async function send(to: string, subject: string, html: string, code?: string): Promise<void> {
+    mailOutbox.push({ to, subject, code });
     if (config.mail.transport === 'resend') {
       await sendViaResend(to, subject, html);
       return;
@@ -112,35 +116,35 @@ export function createMailer(config: AppConfig, deps: MailerDeps = {}): Mailer {
       return;
     }
     if (!smtp) {
-      // Dev console transport: the link must be visible in the log (quickstart S1/S5).
-      logger.info({ to, subject, link }, 'mail.sent_via_console_transport');
+      // Dev console transport: the code must be visible in the log.
+      logger.info({ to, subject, code }, 'mail.sent_via_console_transport');
       // Plain-text line so managed-log viewers (Railway, Render) that collapse
-      // JSON attributes still show the URL verbatim for easy copy/paste.
-      if (link) process.stdout.write(`VERIFY_LINK ${link}\n`);
+      // JSON attributes still show the code verbatim for easy copy/paste.
+      if (code) process.stdout.write(`AUTH_CODE ${code}\n`);
       return;
     }
     await smtp.sendMail({ from: config.mail.from, to, subject, html });
   }
 
   return {
-    async sendVerificationEmail(user, token) {
-      // /verify is the WEB app's route (the link opens the frontend screen).
-      const link = `${config.webBaseUrl}/verify?token=${encodeURIComponent(token)}`;
+    async sendVerificationEmail(user, code) {
       await send(
         user.email,
-        'Verify your email — Orders API',
-        `<p>Welcome! Confirm your email:</p><a href="${link}">${link}</a>`,
-        link,
+        'Your Orders verification code',
+        `<p>Welcome! Your verification code is:</p>` +
+          `<p style="font-size:28px;letter-spacing:6px;font-weight:bold">${code}</p>` +
+          `<p>The code expires in ${codeTtlMinutes}. If you did not sign up, ignore this email.</p>`,
+        code,
       );
     },
-    async sendPasswordResetEmail(user, token) {
-      // /reset is the WEB app's route (the link opens the frontend screen).
-      const link = `${config.webBaseUrl}/reset?token=${encodeURIComponent(token)}`;
+    async sendPasswordResetEmail(user, code) {
       await send(
         user.email,
-        'Reset your password — Orders API',
-        `<p>Reset your password:</p><a href="${link}">${link}</a>`,
-        link,
+        'Your Orders password reset code',
+        `<p>Use this code to reset your password:</p>` +
+          `<p style="font-size:28px;letter-spacing:6px;font-weight:bold">${code}</p>` +
+          `<p>The code expires in ${codeTtlMinutes}. If you did not request a reset, ignore this email.</p>`,
+        code,
       );
     },
   };

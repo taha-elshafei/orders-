@@ -24,7 +24,7 @@ function fakeFetch(response: { ok: boolean; status?: number; body?: string }) {
 }
 
 describe('createMailer — resend transport', () => {
-  it('POSTs the verification email to the Resend API with the web link', async () => {
+  it('POSTs the verification email to the Resend API with the 6-digit code', async () => {
     const fetchImpl = fakeFetch({ ok: true });
     const mailer = createMailer(resendConfig(), { fetchImpl });
 
@@ -44,13 +44,11 @@ describe('createMailer — resend transport', () => {
     };
     expect(body.from).toBe('Orders <no-reply@example.com>');
     expect(body.to).toEqual(['user@test.local']);
-    expect(body.subject).toContain('Verify your email');
-    expect(body.html).toContain(
-      'https://orders-web-ashy.vercel.app/verify?token=tok%20en%2F%2B',
-    );
+    expect(body.subject).toContain('verification code');
+    expect(body.html).toContain('tok en/+');
   });
 
-  it('sends password-reset emails to the /reset web route', async () => {
+  it('sends password-reset emails carrying the code', async () => {
     const fetchImpl = fakeFetch({ ok: true });
     const mailer = createMailer(resendConfig(), { fetchImpl });
 
@@ -58,9 +56,8 @@ describe('createMailer — resend transport', () => {
 
     const [, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(init.body as string) as { html: string };
-    expect(body.html).toContain(
-      'https://orders-web-ashy.vercel.app/reset?token=reset-token',
-    );
+    expect(body.html).toContain('reset-token');
+    expect(body.html).toContain('reset your password');
   });
 
   it('throws when Resend rejects the message', async () => {
@@ -80,9 +77,7 @@ describe('createMailer — resend transport', () => {
 
     expect(mailOutbox).toHaveLength(1);
     expect(mailOutbox[0]?.to).toBe('outbox@test.local');
-    expect(mailOutbox[0]?.link).toBe(
-      'https://orders-web-ashy.vercel.app/verify?token=abc',
-    );
+    expect(mailOutbox[0]?.code).toBe('abc');
   });
 });
 
@@ -116,10 +111,8 @@ describe('createMailer — brevo transport', () => {
     };
     expect(body.sender).toEqual({ name: 'Orders', email: 'no-reply@example.com' });
     expect(body.to).toEqual([{ email: 'someone@example.com' }]); // any recipient, no domain needed
-    expect(body.subject).toContain('Verify your email');
-    expect(body.htmlContent).toContain(
-      'https://orders-web-ashy.vercel.app/verify?token=tok%20en%2F%2B',
-    );
+    expect(body.subject).toContain('verification code');
+    expect(body.htmlContent).toContain('tok en/+');
   });
 
   it('accepts a bare MAIL_FROM address (no display name)', async () => {
@@ -138,7 +131,7 @@ describe('createMailer — brevo transport', () => {
     const [, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
     const body = JSON.parse(init.body as string) as { sender: unknown; htmlContent: string };
     expect(body.sender).toEqual({ email: 'no-reply@example.com' });
-    expect(body.htmlContent).toContain('/reset?token=r');
+    expect(body.htmlContent).toContain('>r<');
   });
 
   it('throws when Brevo rejects the message', async () => {
@@ -152,7 +145,7 @@ describe('createMailer — brevo transport', () => {
 });
 
 describe('createMailer — console transport', () => {
-  it('never touches the network and keeps the link for local/dev', async () => {
+  it('never touches the network and keeps the code for local/dev', async () => {
     const fetchImpl = fakeFetch({ ok: true });
     const mailer = createMailer(
       buildTestConfig({ WEB_BASE_URL: 'http://localhost:5173' }),

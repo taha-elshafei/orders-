@@ -40,12 +40,12 @@ async function registerAndVerify(email: string): Promise<void> {
     .post('/api/auth/register')
     .send({ name: 'Abdullah', email, password: 'passw0rd123' });
   if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${reg.text}`);
-  const link = mailOutbox[0]?.link;
-  if (!link) throw new Error('verification link missing from outbox');
-  const token = new URL(link).searchParams.get('token');
-  if (!token) throw new Error('token missing from verification link');
+  const code = mailOutbox[0]?.code;
+  if (!code) throw new Error('verification code missing from outbox');
   mailOutbox.length = 0;
-  const verify = await request(app).post('/api/auth/verify-email').send({ token });
+  const verify = await request(app)
+    .post('/api/auth/verify-email')
+    .send({ email, code });
   if (verify.status !== 200) throw new Error(`verify failed: ${verify.status}`);
 }
 

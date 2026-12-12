@@ -13,7 +13,7 @@ import {
   hashPassword,
   verifyPassword,
 } from '../../../lib/auth/password.js';
-import { generateOpaqueToken, hashToken } from '../../../lib/auth/tokens.js';
+import { generateNumericCode, generateOpaqueToken, hashAuthCode, hashToken } from '../../../lib/auth/tokens.js';
 import { logger } from '../../../lib/logger/logger.js';
 import type { Mailer } from '../../../pkg/mailer/mailer.js';
 import type { AuthTokensRepository } from './auth-tokens.repository.js';
@@ -91,9 +91,27 @@ export class UsersService {
   }
 
   /**
+   * Issues a fresh one-time code for a user. The code is emailed in plain
+   * text; only a per-row salted hash is stored. Issuing invalidates any
+   * previous code of the same purpose.
+   */
+  private async issueCode(userId: string, purpose: TokenPurpose): Promise<string> {
+    const id = randomUUID();
+    const code = generateNumericCode(6);
+    await this.deps.authTokensRepository.issue({
+      id,
+      userId,
+      purpose,
+      tokenHash: hashAuthCode(id, code),
+      expiresAt: new Date(Date.now() + ttlToMs(this.deps.config.auth.codeTtl)),
+    });
+    return code;
+  }
+
+  /**
    * US1: validates the password policy server-side, creates a pending-
-   * verification customer with a UUID id, issues a single-use verification
-   * token, and sends the verification email. Returns the public user shape.
+   * verification customer with a UUID id, issues a single-use 6-digit
+   * verification code, and emails it. Returns the public user shape.
    */
   async register(input: RegisterInput): Promise<PublicUser> {
     const violations = checkPasswordPolicy(
@@ -128,67 +146,53 @@ export class UsersService {
       throw error;
     }
 
-    const rawToken = generateOpaqueToken();
-    await this.deps.authTokensRepository.issue({
-      id: randomUUID(),
-      userId: created.id,
-      purpose: 'email_verification',
-      tokenHash: hashToken(rawToken),
-      expiresAt: new Date(Date.now() + ttlToMs(this.deps.config.auth.verifyTokenTtl)),
-    });
-    await this.deliver(() => this.deps.mailer.sendVerificationEmail(created, rawToken));
+    const code = await this.issueCode(created.id, 'email_verification');
+    await this.deliver(() => this.deps.mailer.sendVerificationEmail(created, code));
 
     return toPublicUser(created);
   }
 
   /**
-   * US2: consumes a single-use email-verification token. Distinguishes the
-   * three contract states: unknown → TOKEN_INVALID_OR_EXPIRED, used →
-   * TOKEN_ALREADY_USED, expired → TOKEN_INVALID_OR_EXPIRED. The state change
-   * (user verified) and token consumption are atomic in one transaction.
+   * US2: consumes a single-use email-verification CODE. The code is looked up
+   * by account (never globally — 6 digits are not unique), compared against
+   * the stored salted hash, and burned after the configured number of wrong
+   * guesses. The state change (user verified) and consumption are atomic.
    */
-  async verifyEmail(rawToken: string): Promise<{ verified: true }> {
+  async verifyEmail(email: string, code: string): Promise<{ verified: true }> {
     const purpose: TokenPurpose = 'email_verification';
-    const tokenHash = hashToken(rawToken);
+    const user = await this.deps.usersRepository.findByEmail(email);
+    if (user === null) throw tokenInvalidOrExpired();
+    if (user.emailVerifiedAt !== null) throw tokenAlreadyUsed();
 
-    const anyToken = await this.deps.authTokensRepository.findAnyByHashAndPurpose(
-      tokenHash,
-      purpose,
-    );
-    if (!anyToken) throw tokenInvalidOrExpired();
-    if (anyToken.used_at !== null) throw tokenAlreadyUsed();
+    const token = await this.deps.authTokensRepository.findLatestActiveByUser(user.id, purpose);
+    if (token === null) throw tokenInvalidOrExpired();
 
-    const validToken = await this.deps.authTokensRepository.findValidByHashAndPurpose(
-      tokenHash,
-      purpose,
-    );
-    if (!validToken) throw tokenInvalidOrExpired(); // exists but expired
+    if (hashAuthCode(token.id, code) !== token.token_hash) {
+      await this.deps.authTokensRepository.registerFailedAttempt(
+        token.id,
+        this.deps.config.auth.codeMaxAttempts,
+      );
+      throw tokenInvalidOrExpired();
+    }
 
     await this.deps.db.transaction(async (trx) => {
-      await this.deps.usersRepository.markVerified(validToken.user_id, trx);
-      await this.deps.authTokensRepository.consume(validToken.id, trx);
+      await this.deps.usersRepository.markVerified(user.id, trx);
+      await this.deps.authTokensRepository.consume(token.id, trx);
     });
     return { verified: true };
   }
 
   /**
    * US2: always-202 semantics (FR: no account-existence leak). Sends a fresh
-   * link ONLY for existing unverified accounts; issuing invalidates previous
-   * tokens (T019 issue()).
+   * code ONLY for existing unverified accounts; issuing invalidates the
+   * previous code (T019 issue()).
    */
   async resendVerification(email: string): Promise<{ sent: true }> {
     const user = await this.deps.usersRepository.findByEmail(email);
     if (user?.emailVerifiedAt !== null) return { sent: true };
 
-    const rawToken = generateOpaqueToken();
-    await this.deps.authTokensRepository.issue({
-      id: randomUUID(),
-      userId: user.id,
-      purpose: 'email_verification',
-      tokenHash: hashToken(rawToken),
-      expiresAt: new Date(Date.now() + ttlToMs(this.deps.config.auth.verifyTokenTtl)),
-    });
-    await this.deliver(() => this.deps.mailer.sendVerificationEmail(user, rawToken));
+    const code = await this.issueCode(user.id, 'email_verification');
+    await this.deliver(() => this.deps.mailer.sendVerificationEmail(user, code));
     return { sent: true };
   }
 
@@ -286,7 +290,7 @@ export class UsersService {
 
   /**
    * US5: always-202 semantics (no account-existence leak). Issues a reset
-   * token ONLY for existing VERIFIED accounts (an unverified account cannot
+   * CODE ONLY for existing VERIFIED accounts (an unverified account cannot
    * log in, so a password reset would be meaningless — and an attack vector).
    */
   async forgotPassword(email: string): Promise<{ sent: true }> {
@@ -294,24 +298,19 @@ export class UsersService {
     if (user === null) return { sent: true };
     if (user.emailVerifiedAt === null) return { sent: true };
 
-    const rawToken = generateOpaqueToken();
-    await this.deps.authTokensRepository.issue({
-      id: randomUUID(),
-      userId: user.id,
-      purpose: 'password_reset',
-      tokenHash: hashToken(rawToken),
-      expiresAt: new Date(Date.now() + ttlToMs(this.deps.config.auth.resetTokenTtl)),
-    });
-    await this.deliver(() => this.deps.mailer.sendPasswordResetEmail(user, rawToken));
+    const code = await this.issueCode(user.id, 'password_reset');
+    await this.deliver(() => this.deps.mailer.sendPasswordResetEmail(user, code));
     return { sent: true };
   }
 
   /**
-   * US5: consume a single-use reset token and set the new password. The state
-   * change (password), user-wide session revocation, and token consumption
-   * are atomic — a stolen session dies the moment the password changes.
+   * US5: consume a single-use reset CODE and set the new password. Wrong
+   * guesses are counted and the code is burned at the configured ceiling. The
+   * state change (password), user-wide session revocation, and code
+   * consumption are atomic — a stolen session dies the moment the password
+   * changes.
    */
-  async resetPassword(rawToken: string, newPassword: string): Promise<{ reset: true }> {
+  async resetPassword(email: string, code: string, newPassword: string): Promise<{ reset: true }> {
     const violations = checkPasswordPolicy(
       newPassword,
       this.deps.config.auth.passwordMinLength,
@@ -321,28 +320,26 @@ export class UsersService {
     }
 
     const purpose: TokenPurpose = 'password_reset';
-    const tokenHash = hashToken(rawToken);
-    const anyToken = await this.deps.authTokensRepository.findAnyByHashAndPurpose(
-      tokenHash,
-      purpose,
-    );
-    if (!anyToken) throw tokenInvalidOrExpired();
-    if (anyToken.used_at !== null) throw tokenAlreadyUsed();
-    const validToken = await this.deps.authTokensRepository.findValidByHashAndPurpose(
-      tokenHash,
-      purpose,
-    );
-    if (!validToken) throw tokenInvalidOrExpired(); // exists but expired
+    const user = await this.deps.usersRepository.findByEmail(email);
+    if (user === null) throw tokenInvalidOrExpired();
+    if (user.emailVerifiedAt === null) throw tokenInvalidOrExpired();
+
+    const token = await this.deps.authTokensRepository.findLatestActiveByUser(user.id, purpose);
+    if (token === null) throw tokenInvalidOrExpired();
+
+    if (hashAuthCode(token.id, code) !== token.token_hash) {
+      await this.deps.authTokensRepository.registerFailedAttempt(
+        token.id,
+        this.deps.config.auth.codeMaxAttempts,
+      );
+      throw tokenInvalidOrExpired();
+    }
 
     const passwordHash = await hashPassword(newPassword);
     await this.deps.db.transaction(async (trx) => {
-      await this.deps.usersRepository.setPassword(validToken.user_id, passwordHash, trx);
-      await this.deps.sessionsRepository.revokeAllForUser(
-        validToken.user_id,
-        'password_reset',
-        trx,
-      );
-      await this.deps.authTokensRepository.consume(validToken.id, trx);
+      await this.deps.usersRepository.setPassword(user.id, passwordHash, trx);
+      await this.deps.sessionsRepository.revokeAllForUser(user.id, 'password_reset', trx);
+      await this.deps.authTokensRepository.consume(token.id, trx);
     });
     return { reset: true };
   }

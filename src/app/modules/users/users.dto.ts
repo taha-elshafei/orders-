@@ -40,10 +40,11 @@ export function makeRegisterSchema(config: AppConfig) {
 
 export type RegisterInput = z.infer<ReturnType<typeof makeRegisterSchema>>;
 
-/** POST /api/auth/verify-email — the opaque token from the email link. */
+/** POST /api/auth/verify-email — the 6-digit code from the email, plus the account email. */
 export const verifyEmailSchema = z
   .object({
-    token: z.string().min(1, 'Token is required.'),
+    email: emailField,
+    code: z.string().regex(/^[0-9]{6}$/, 'Enter the 6-digit code from the email.'),
   })
   .strict();
 
@@ -90,10 +91,11 @@ export const forgotPasswordSchema = z
 
 export type ForgotPasswordBody = z.infer<typeof forgotPasswordSchema>;
 
-/** POST /api/auth/reset-password — policy detail checks live in the service. */
+/** POST /api/auth/reset-password — emailed 6-digit code + the account email. */
 export const resetPasswordSchema = z
   .object({
-    token: z.string().min(1, 'Token is required.'),
+    email: emailField,
+    code: z.string().regex(/^[0-9]{6}$/, 'Enter the 6-digit code from the email.'),
     password: z.string().min(1, 'Password is required.'),
   })
   .strict();

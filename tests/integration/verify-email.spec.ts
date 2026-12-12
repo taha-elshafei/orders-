@@ -1,8 +1,8 @@
 /**
- * Integration tests: email verification flows (US2). TDD: written BEFORE the
- * implementation; must FAIL first. Covers the full register→verify→reuse
- * cycle, resend semantics (202 always, no account-existence leak), and the
- * expired-token path (DB fixture), per contracts/auth-api.md.
+ * Integration tests: email verification flows (US2). Covers the full
+ * register→verify→reuse cycle with the emailed 6-digit code, the wrong-guess
+ * ceiling, resend semantics (202 always, no account-existence leak), and the
+ * expired-code path (DB fixture), per contracts/auth-api.md.
  */
 import type { Express } from 'express';
 import type { Knex } from 'knex';
@@ -40,12 +40,11 @@ afterAll(async () => {
   await closeDb(db);
 });
 
-/** Extracts the opaque token from a dev-link email in the outbox. */
-function tokenFromLink(link: string | undefined): string {
-  if (!link) throw new Error('Expected a link in the mail outbox entry.');
-  const token = new URL(link).searchParams.get('token');
-  if (!token) throw new Error(`Expected a token in link: ${link}`);
-  return token;
+/** Extracts the 6-digit code from a dev email in the outbox. */
+function codeFromOutbox(index = 0): string {
+  const code = mailOutbox[index]?.code;
+  if (!code) throw new Error('Expected a code in the mail outbox entry.');
+  return code;
 }
 
 async function registerUser(email: string): Promise<void> {
@@ -56,11 +55,13 @@ async function registerUser(email: string): Promise<void> {
 }
 
 describe('POST /api/auth/verify-email', () => {
-  it('verifies a pending account with the emailed token (200, token consumed, user marked)', async () => {
+  it('verifies a pending account with the emailed code (200, consumed, user marked)', async () => {
     await registerUser('verify@example.com');
-    const token = tokenFromLink(mailOutbox[0]?.link);
+    const code = codeFromOutbox();
 
-    const res = await request(app).post('/api/auth/verify-email').send({ token });
+    const res = await request(app)
+      .post('/api/auth/verify-email')
+      .send({ email: 'verify@example.com', code });
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ verified: true });
@@ -77,34 +78,70 @@ describe('POST /api/auth/verify-email', () => {
     expect(tokenRow?.used_at).not.toBeNull();
   });
 
-  it('rejects reusing the same link (400 TOKEN_ALREADY_USED)', async () => {
+  it('rejects reusing the code after the account is verified (400 TOKEN_ALREADY_USED)', async () => {
     await registerUser('reuse@example.com');
-    const token = tokenFromLink(mailOutbox[0]?.link);
-    await request(app).post('/api/auth/verify-email').send({ token });
+    const code = codeFromOutbox();
+    await request(app).post('/api/auth/verify-email').send({ email: 'reuse@example.com', code });
 
-    const res = await request(app).post('/api/auth/verify-email').send({ token });
+    const res = await request(app)
+      .post('/api/auth/verify-email')
+      .send({ email: 'reuse@example.com', code });
 
     expect(res.status).toBe(400);
     expect((res.body as ApiErrorBody).error.code).toBe('TOKEN_ALREADY_USED');
   });
 
-  it('rejects an unknown token (400 TOKEN_INVALID_OR_EXPIRED)', async () => {
+  it('rejects a wrong code (400 TOKEN_INVALID_OR_EXPIRED)', async () => {
+    await registerUser('wrong@example.com');
+    const code = codeFromOutbox();
+    const wrong = code === '000000' ? '111111' : '000000';
+
     const res = await request(app)
       .post('/api/auth/verify-email')
-      .send({ token: 'not-a-real-token-value' });
+      .send({ email: 'wrong@example.com', code: wrong });
 
     expect(res.status).toBe(400);
     expect((res.body as ApiErrorBody).error.code).toBe('TOKEN_INVALID_OR_EXPIRED');
   });
 
-  it('rejects an expired token (400 TOKEN_INVALID_OR_EXPIRED)', async () => {
+  it('burns the code after the wrong-guess ceiling (later correct code fails)', async () => {
+    await registerUser('bruteforce@example.com');
+    const code = codeFromOutbox();
+    const wrong = code === '000000' ? '111111' : '000000';
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const res = await request(app)
+        .post('/api/auth/verify-email')
+        .send({ email: 'bruteforce@example.com', code: wrong });
+      expect(res.status).toBe(400);
+    }
+
+    const res = await request(app)
+      .post('/api/auth/verify-email')
+      .send({ email: 'bruteforce@example.com', code });
+    expect(res.status).toBe(400);
+    expect((res.body as ApiErrorBody).error.code).toBe('TOKEN_INVALID_OR_EXPIRED');
+  });
+
+  it('rejects an unknown account (400 TOKEN_INVALID_OR_EXPIRED)', async () => {
+    const res = await request(app)
+      .post('/api/auth/verify-email')
+      .send({ email: 'ghost@example.com', code: '123456' });
+
+    expect(res.status).toBe(400);
+    expect((res.body as ApiErrorBody).error.code).toBe('TOKEN_INVALID_OR_EXPIRED');
+  });
+
+  it('rejects an expired code (400 TOKEN_INVALID_OR_EXPIRED)', async () => {
     await registerUser('expired@example.com');
     await db('auth_tokens').update({
       expires_at: new Date(Date.now() - 3_600_000), // 1h in the past
     });
-    const token = tokenFromLink(mailOutbox[0]?.link);
+    const code = codeFromOutbox();
 
-    const res = await request(app).post('/api/auth/verify-email').send({ token });
+    const res = await request(app)
+      .post('/api/auth/verify-email')
+      .send({ email: 'expired@example.com', code });
 
     expect(res.status).toBe(400);
     expect((res.body as ApiErrorBody).error.code).toBe('TOKEN_INVALID_OR_EXPIRED');
@@ -116,14 +153,16 @@ describe('POST /api/auth/verify-email', () => {
     expect(res.status).toBe(400);
     const body = res.body as ApiErrorBody;
     expect(body.error.code).toBe('VALIDATION_ERROR');
-    expect(body.error.details.map((d) => d.field)).toContain('token');
+    expect(body.error.details.map((d) => d.field)).toEqual(
+      expect.arrayContaining(['email', 'code']),
+    );
   });
 });
 
 describe('POST /api/auth/resend-verification', () => {
-  it('sends a NEW link for a pending account and invalidates the previous one', async () => {
+  it('sends a NEW code for a pending account and invalidates the previous one', async () => {
     await registerUser('resend@example.com');
-    const oldToken = tokenFromLink(mailOutbox[0]?.link);
+    const oldCode = codeFromOutbox();
 
     const res = await request(app)
       .post('/api/auth/resend-verification')
@@ -133,15 +172,20 @@ describe('POST /api/auth/resend-verification', () => {
     expect(res.body).toEqual({ sent: true });
     expect(mailOutbox.length).toBe(2);
 
-    // The new token works...
-    const newToken = tokenFromLink(mailOutbox[1]?.link);
-    const verify = await request(app).post('/api/auth/verify-email').send({ token: newToken });
+    // The new code works...
+    const newCode = codeFromOutbox(1);
+    const verify = await request(app)
+      .post('/api/auth/verify-email')
+      .send({ email: 'resend@example.com', code: newCode });
     expect(verify.status).toBe(200);
 
-    // ...and the superseded one is dead (issue() invalidates prior tokens).
-    const oldRes = await request(app).post('/api/auth/verify-email').send({ token: oldToken });
+    // ...and the superseded one cannot verify again (the account is verified,
+    // so any code now reads as already used — never a second verification).
+    const oldRes = await request(app)
+      .post('/api/auth/verify-email')
+      .send({ email: 'resend@example.com', code: oldCode });
     expect(oldRes.status).toBe(400);
-    expect((oldRes.body as ApiErrorBody).error.code).toBe('TOKEN_INVALID_OR_EXPIRED');
+    expect((oldRes.body as ApiErrorBody).error.code).toBe('TOKEN_ALREADY_USED');
   });
 
   it('always answers 202 for an unknown email without sending anything (no leak)', async () => {
@@ -156,8 +200,10 @@ describe('POST /api/auth/resend-verification', () => {
 
   it('answers 202 for an already-verified account without a new email', async () => {
     await registerUser('verified@example.com');
-    const token = tokenFromLink(mailOutbox[0]?.link);
-    await request(app).post('/api/auth/verify-email').send({ token });
+    const code = codeFromOutbox();
+    await request(app)
+      .post('/api/auth/verify-email')
+      .send({ email: 'verified@example.com', code });
     mailOutbox.length = 0;
 
     const res = await request(app)
