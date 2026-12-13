@@ -111,6 +111,7 @@ describe('GET /api/restaurants/:id', () => {
       'cuisine',
       'description',
       'id',
+      'imageUrl',
       'name',
     ]);
     expect(body.restaurant.name).toBe('Cairo Grill');

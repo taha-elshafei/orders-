@@ -15,7 +15,13 @@ type ApiErrorBody = {
   error: { code: string; message: string };
 };
 type RestaurantListBody = {
-  restaurants: { id: string; name: string; cuisine: string; description: string }[];
+  restaurants: {
+    id: string;
+    name: string;
+    cuisine: string;
+    description: string;
+    imageUrl: string | null;
+  }[];
   page: number;
   pageSize: number;
   total: number;
@@ -41,12 +47,14 @@ async function insertRestaurant(input: {
   id: string;
   name: string;
   isActive?: boolean;
+  imageUrl?: string | null;
 }): Promise<void> {
   await db('restaurants').insert({
     id: input.id,
     name: input.name,
     cuisine: 'Test Cuisine',
     description: `Description of ${input.name}`,
+    image_url: input.imageUrl ?? null,
     is_active: input.isActive ?? true,
   });
 }
@@ -66,8 +74,22 @@ describe('GET /api/restaurants', () => {
     expect(body.pageSize).toBe(20);
     expect(body.total).toBe(2);
     const first = body.restaurants[0] as Record<string, unknown>;
-    expect(Object.keys(first).sort()).toEqual(['cuisine', 'description', 'id', 'name']);
+    expect(Object.keys(first).sort()).toEqual(['cuisine', 'description', 'id', 'imageUrl', 'name']);
     expect(first.name).toBe('Baladi House'); // ordered by name
+  });
+
+  it('returns the restaurant photo path when one is set', async () => {
+    await insertRestaurant({
+      id: 'dddddddd-5555-4555-8555-555555555555',
+      name: 'Photo Place',
+      imageUrl: '/images/restaurants/photo-place.jpg',
+    });
+
+    const res = await request(app).get('/api/restaurants');
+
+    expect(res.status).toBe(200);
+    const body = res.body as RestaurantListBody;
+    expect(body.restaurants[0]?.imageUrl).toBe('/images/restaurants/photo-place.jpg');
   });
 
   it('never returns inactive restaurants (FR-002)', async () => {

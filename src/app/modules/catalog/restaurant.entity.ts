@@ -12,6 +12,8 @@ export type Restaurant = {
   cuisine: string;
   /** short blurb shown on the list card */
   description: string;
+  /** web-relative photo path ("/images/restaurants/….jpg") or null */
+  imageUrl: string | null;
   isActive: boolean; // false = hidden from list & search (FR-002)
   createdAt: Date;
   updatedAt: Date;
@@ -23,6 +25,7 @@ export type PublicRestaurant = {
   name: string;
   cuisine: string;
   description: string;
+  imageUrl: string | null;
 };
 
 /** snake_case row as Postgres (via Knex) returns it. */
@@ -31,6 +34,7 @@ export type RestaurantRow = {
   name: string;
   cuisine: string;
   description: string;
+  image_url: string | null;
   is_active: boolean;
   created_at: Date;
   updated_at: Date;
@@ -42,6 +46,7 @@ export function mapRestaurantRow(row: RestaurantRow): Restaurant {
     name: row.name,
     cuisine: row.cuisine,
     description: row.description,
+    imageUrl: row.image_url ?? null,
     isActive: row.is_active,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
@@ -54,5 +59,6 @@ export function toPublicRestaurant(restaurant: Restaurant): PublicRestaurant {
     name: restaurant.name,
     cuisine: restaurant.cuisine,
     description: restaurant.description,
+    imageUrl: restaurant.imageUrl,
   };
 }

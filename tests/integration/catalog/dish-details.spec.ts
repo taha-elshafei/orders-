@@ -122,6 +122,7 @@ describe('GET /api/dishes/:id', () => {
       'categoryId',
       'description',
       'id',
+      'imageUrl',
       'isAvailable',
       'name',
       'pricePiastres',

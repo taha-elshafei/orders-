@@ -127,6 +127,7 @@ describe('GET /api/search', () => {
       'cuisine',
       'description',
       'id',
+      'imageUrl',
       'name',
     ]);
   });

@@ -13,6 +13,8 @@ export type MenuItem = {
   description: string;
   /** minor units: 5500 = EGP 55.00 */
   pricePiastres: number;
+  /** web-relative photo path ("/images/dishes/….jpg") or null */
+  imageUrl: string | null;
   isAvailable: boolean; // false = visible but marked unavailable
   createdAt: Date;
   updatedAt: Date;
@@ -35,6 +37,7 @@ export type PublicMenuItem = {
   name: string;
   description: string;
   pricePiastres: number;
+  imageUrl: string | null;
   isAvailable: boolean;
 };
 
@@ -52,6 +55,7 @@ export type MenuItemRow = {
   name: string;
   description: string;
   price_piastres: number;
+  image_url: string | null;
   is_available: boolean;
   created_at: Date;
   updated_at: Date;
@@ -73,6 +77,7 @@ export function mapMenuItemRow(row: MenuItemRow): MenuItem {
     name: row.name,
     description: row.description,
     pricePiastres: row.price_piastres,
+    imageUrl: row.image_url ?? null,
     isAvailable: row.is_available,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),
@@ -97,6 +102,7 @@ export function toPublicMenuItem(item: MenuItem): PublicMenuItem {
     name: item.name,
     description: item.description,
     pricePiastres: item.pricePiastres,
+    imageUrl: item.imageUrl,
     isAvailable: item.isAvailable,
   };
 }

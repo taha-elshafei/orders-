@@ -45,6 +45,7 @@ type DishJoinRow = {
   dishName: string;
   dishDescription: string;
   dishPricePiastres: number;
+  dishImageUrl: string | null;
   dishIsAvailable: boolean;
   dishCreatedAt: Date;
   dishUpdatedAt: Date;
@@ -52,6 +53,7 @@ type DishJoinRow = {
   restaurantName: string;
   restaurantCuisine: string;
   restaurantDescription: string;
+  restaurantImageUrl: string | null;
   restaurantIsActive: boolean;
   restaurantCreatedAt: Date;
   restaurantUpdatedAt: Date;
@@ -235,6 +237,7 @@ export class CatalogRepository {
         dishName: 'mi.name',
         dishDescription: 'mi.description',
         dishPricePiastres: 'mi.price_piastres',
+        dishImageUrl: 'mi.image_url',
         dishIsAvailable: 'mi.is_available',
         dishCreatedAt: 'mi.created_at',
         dishUpdatedAt: 'mi.updated_at',
@@ -242,6 +245,7 @@ export class CatalogRepository {
         restaurantName: 'r.name',
         restaurantCuisine: 'r.cuisine',
         restaurantDescription: 'r.description',
+        restaurantImageUrl: 'r.image_url',
         restaurantIsActive: 'r.is_active',
         restaurantCreatedAt: 'r.created_at',
         restaurantUpdatedAt: 'r.updated_at',
@@ -256,6 +260,7 @@ export class CatalogRepository {
         name: row.dishName,
         description: row.dishDescription,
         price_piastres: row.dishPricePiastres,
+        image_url: row.dishImageUrl,
         is_available: row.dishIsAvailable,
         created_at: row.dishCreatedAt,
         updated_at: row.dishUpdatedAt,
@@ -265,6 +270,7 @@ export class CatalogRepository {
         name: row.restaurantName,
         cuisine: row.restaurantCuisine,
         description: row.restaurantDescription,
+        image_url: row.restaurantImageUrl,
         is_active: row.restaurantIsActive,
         created_at: row.restaurantCreatedAt,
         updated_at: row.restaurantUpdatedAt,
