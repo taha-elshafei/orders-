@@ -35,18 +35,11 @@ afterAll(async () => {
   await closeDb(db);
 });
 
-async function registerAndVerify(email: string): Promise<void> {
+async function registerAndLoginUser(email: string): Promise<void> {
   const reg = await request(app)
     .post('/api/auth/register')
     .send({ name: 'Abdullah', email, password: 'passw0rd123' });
   if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${reg.text}`);
-  const code = mailOutbox[0]?.code;
-  if (!code) throw new Error('verification code missing from outbox');
-  mailOutbox.length = 0;
-  const verify = await request(app)
-    .post('/api/auth/verify-email')
-    .send({ email, code });
-  if (verify.status !== 200) throw new Error(`verify failed: ${verify.status}`);
 }
 
 async function login(email: string): Promise<TokenPair> {
@@ -60,7 +53,7 @@ async function login(email: string): Promise<TokenPair> {
 
 describe('GET /api/users/me — access-control matrix', () => {
   it('200 with the caller’s public user for a valid token', async () => {
-    await registerAndVerify('me@example.com');
+    await registerAndLoginUser('me@example.com');
     const tokens = await login('me@example.com');
 
     const res = await request(app)
@@ -104,7 +97,7 @@ describe('GET /api/users/me — access-control matrix', () => {
   it('401 AUTH_TOKEN_EXPIRED for an expired access token (short TTL config)', async () => {
     // Rebuild the app with a 1-second access-token TTL for this case only.
     app = createOrdersApp(buildTestConfig({ ACCESS_TOKEN_TTL: '1s' }), { db });
-    await registerAndVerify('expired@example.com');
+    await registerAndLoginUser('expired@example.com');
     const tokens = await login('expired@example.com');
     await new Promise((resolve) => setTimeout(resolve, 1_500));
 
@@ -117,7 +110,7 @@ describe('GET /api/users/me — access-control matrix', () => {
   });
 
   it('401 SESSION_EXPIRED for a valid JWT whose session was revoked (DB re-check)', async () => {
-    await registerAndVerify('revoked@example.com');
+    await registerAndLoginUser('revoked@example.com');
     const tokens = await login('revoked@example.com');
     await db('sessions').where({ user_id: tokens.userId }).update({
       revoked_at: new Date(),
@@ -133,7 +126,7 @@ describe('GET /api/users/me — access-control matrix', () => {
   });
 
   it('401 SESSION_EXPIRED for a valid JWT whose user was disabled (DB re-check)', async () => {
-    await registerAndVerify('disabled@example.com');
+    await registerAndLoginUser('disabled@example.com');
     const tokens = await login('disabled@example.com');
     await db('users').where({ id: tokens.userId }).update({ is_active: false });
 

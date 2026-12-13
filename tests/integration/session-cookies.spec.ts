@@ -36,18 +36,11 @@ afterAll(async () => {
   await closeDb(db);
 });
 
-async function registerAndVerify(email: string): Promise<void> {
+async function registerAndLoginUser(email: string): Promise<void> {
   const reg = await request(app)
     .post('/api/auth/register')
     .send({ name: 'Abdullah', email, password: 'passw0rd123' });
   if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${reg.text}`);
-  const code = mailOutbox[0]?.code;
-  if (!code) throw new Error('verification code missing from outbox');
-  mailOutbox.length = 0;
-  const verify = await request(app)
-    .post('/api/auth/verify-email')
-    .send({ email, code });
-  if (verify.status !== 200) throw new Error(`verify failed: ${verify.status}`);
 }
 
 async function login(email: string): Promise<TokenPair> {
@@ -67,7 +60,7 @@ function refreshCookies(res: request.Response): string[] {
 
 describe('refresh-token cookie transport', () => {
   it('login sets an httpOnly SameSite cookie holding the same refresh token', async () => {
-    await registerAndVerify('cookie@example.com');
+    await registerAndLoginUser('cookie@example.com');
 
     const res = await request(app)
       .post('/api/auth/login')
@@ -83,7 +76,7 @@ describe('refresh-token cookie transport', () => {
   });
 
   it('refresh works from the cookie alone (no body) and rotates the cookie', async () => {
-    await registerAndVerify('cookierefresh@example.com');
+    await registerAndLoginUser('cookierefresh@example.com');
     const first = await login('cookierefresh@example.com');
 
     const res = await request(app)
@@ -118,7 +111,7 @@ describe('refresh-token cookie transport', () => {
 
 describe('POST /api/auth/logout', () => {
   it('revokes the CURRENT session, clears the cookie, and kills the access token', async () => {
-    await registerAndVerify('bye@example.com');
+    await registerAndLoginUser('bye@example.com');
     const tokens = await login('bye@example.com');
 
     const res = await request(app)

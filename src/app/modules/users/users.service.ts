@@ -109,9 +109,9 @@ export class UsersService {
   }
 
   /**
-   * US1: validates the password policy server-side, creates a pending-
-   * verification customer with a UUID id, issues a single-use 6-digit
-   * verification code, and emails it. Returns the public user shape.
+   * US1: validates the password policy server-side and creates a customer
+   * that is ALREADY verified — the product no longer asks for an email
+   * verification step, so registration lands the user straight on sign-in.
    */
   async register(input: RegisterInput): Promise<PublicUser> {
     const violations = checkPasswordPolicy(
@@ -132,7 +132,7 @@ export class UsersService {
       email: input.email.toLowerCase(),
       passwordHash,
       role: 'customer',
-      emailVerifiedAt: null,
+      emailVerifiedAt: new Date(),
       isActive: true,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -145,9 +145,6 @@ export class UsersService {
       if (isUniqueViolation(error)) throw emailAlreadyUsed();
       throw error;
     }
-
-    const code = await this.issueCode(created.id, 'email_verification');
-    await this.deliver(() => this.deps.mailer.sendVerificationEmail(created, code));
 
     return toPublicUser(created);
   }

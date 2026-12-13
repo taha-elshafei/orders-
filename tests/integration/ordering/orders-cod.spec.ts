@@ -69,11 +69,6 @@ async function registerAndLogin(email: string): Promise<{ accessToken: string; u
     .post('/api/auth/register')
     .send({ name: 'Test Buyer', email, password: 'passw0rd123' });
   if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${reg.text}`);
-  const code = mailOutbox[0]?.code;
-  if (!code) throw new Error('verification code missing from outbox');
-  mailOutbox.length = 0;
-  const verify = await request(app).post('/api/auth/verify-email').send({ email, code });
-  if (verify.status !== 200) throw new Error(`verify failed: ${verify.status}`);
   const login = await request(app).post('/api/auth/login').send({ email, password: 'passw0rd123' });
   if (login.status !== 200) throw new Error(`login failed: ${login.status} ${login.text}`);
   const body = login.body as { user: { id: string }; accessToken: string };

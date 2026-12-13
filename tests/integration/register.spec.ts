@@ -43,7 +43,7 @@ afterAll(async () => {
 });
 
 describe('POST /api/auth/register', () => {
-  it('creates a pending-verification customer and returns a public user', async () => {
+  it('creates an already-verified customer and returns a public user', async () => {
     const res = await request(app)
       .post('/api/auth/register')
       .send({ name: 'Abdullah', email: 'abdullah@example.com', password: 'passw0rd123' });
@@ -53,14 +53,12 @@ describe('POST /api/auth/register', () => {
     expect(body.user.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(body.user.email).toBe('abdullah@example.com');
     expect(body.user.role).toBe('customer');
-    expect(body.user.emailVerified).toBe(false);
+    expect(body.user.emailVerified).toBe(true);
     // The raw password or its hash must never appear in the response.
     expect(JSON.stringify(body)).not.toContain('passw0rd123');
     expect(JSON.stringify(body)).not.toContain('password_hash');
-    // A verification email was sent (console transport records it in the outbox).
-    expect(mailOutbox.length).toBe(1);
-    expect(mailOutbox[0]?.subject).toMatch(/verification code/i);
-    expect(mailOutbox[0]?.code).toMatch(/^[0-9]{6}$/);
+    // Registration no longer sends a verification email.
+    expect(mailOutbox.length).toBe(0);
   });
 
   it('rejects a duplicate email case-insensitively', async () => {

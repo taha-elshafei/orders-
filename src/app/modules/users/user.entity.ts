@@ -44,4 +44,6 @@ export type NewUser = {
   email: string;
   passwordHash: string;
   role: Role;
+  /** Accounts are verified on creation (no email verification step). */
+  emailVerifiedAt: Date | null;
 };

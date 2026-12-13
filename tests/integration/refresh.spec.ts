@@ -37,18 +37,11 @@ afterAll(async () => {
   await closeDb(db);
 });
 
-async function registerAndVerify(email: string): Promise<void> {
+async function registerAndLoginUser(email: string): Promise<void> {
   const reg = await request(app)
     .post('/api/auth/register')
     .send({ name: 'Abdullah', email, password: 'passw0rd123' });
   if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${reg.text}`);
-  const code = mailOutbox[0]?.code;
-  if (!code) throw new Error('verification code missing from outbox');
-  mailOutbox.length = 0;
-  const verify = await request(app)
-    .post('/api/auth/verify-email')
-    .send({ email, code });
-  if (verify.status !== 200) throw new Error(`verify failed: ${verify.status}`);
 }
 
 async function login(email: string): Promise<TokenPair> {
@@ -75,7 +68,7 @@ async function sessionsOf(userId: string): Promise<SessionRow[]> {
 
 describe('POST /api/auth/refresh', () => {
   it('rotates: 200 with a NEW pair, old refresh dead, same family, new sid', async () => {
-    await registerAndVerify('rotate@example.com');
+    await registerAndLoginUser('rotate@example.com');
     const first = await login('rotate@example.com');
 
     const res = await request(app)
@@ -111,7 +104,7 @@ describe('POST /api/auth/refresh', () => {
   });
 
   it('detects replay: old token → 401 SESSION_REUSE_DETECTED and the NEW token dies too', async () => {
-    await registerAndVerify('replay@example.com');
+    await registerAndLoginUser('replay@example.com');
     const first = await login('replay@example.com');
 
     const rotate = await request(app)
@@ -142,7 +135,7 @@ describe('POST /api/auth/refresh', () => {
   });
 
   it('rejects an expired refresh token (401 SESSION_EXPIRED)', async () => {
-    await registerAndVerify('expired@example.com');
+    await registerAndLoginUser('expired@example.com');
     const first = await login('expired@example.com');
     await db('sessions').where({ user_id: first.userId }).update({
       expires_at: new Date(Date.now() - 1_000),

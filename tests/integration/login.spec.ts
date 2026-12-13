@@ -42,18 +42,11 @@ afterAll(async () => {
 });
 
 /** Registers AND verifies a user (the login-eligible state). */
-async function registerAndVerify(email: string): Promise<void> {
+async function registerAndLoginUser(email: string): Promise<void> {
   const reg = await request(app)
     .post('/api/auth/register')
     .send({ name: 'Abdullah', email, password: 'passw0rd123' });
   if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${reg.text}`);
-  const code = mailOutbox[0]?.code;
-  if (!code) throw new Error('verification code missing from outbox');
-  mailOutbox.length = 0;
-  const verify = await request(app)
-    .post('/api/auth/verify-email')
-    .send({ email, code });
-  if (verify.status !== 200) throw new Error(`verify failed: ${verify.status}`);
 }
 
 async function userIdOf(email: string): Promise<string> {
@@ -66,7 +59,7 @@ async function userIdOf(email: string): Promise<string> {
 
 describe('POST /api/auth/login', () => {
   it('logs in a verified user: 200 + user + access token (JWT with sub/sid/role) + refresh token', async () => {
-    await registerAndVerify('login@example.com');
+    await registerAndLoginUser('login@example.com');
 
     const res = await request(app)
       .post('/api/auth/login')
@@ -98,7 +91,7 @@ describe('POST /api/auth/login', () => {
   });
 
   it('rejects a wrong password and an unknown email with IDENTICAL envelopes', async () => {
-    await registerAndVerify('creds@example.com');
+    await registerAndLoginUser('creds@example.com');
 
     const wrongPassword = await request(app)
       .post('/api/auth/login')
@@ -119,6 +112,10 @@ describe('POST /api/auth/login', () => {
       .post('/api/auth/register')
       .send({ name: 'Pending', email: 'pending@example.com', password: 'passw0rd123' });
     expect(reg.status).toBe(201);
+    // Registration auto-verifies; force the pending state to exercise the gate.
+    await db('users')
+      .where({ id: await userIdOf('pending@example.com') })
+      .update({ email_verified_at: null });
 
     const res = await request(app)
       .post('/api/auth/login')
@@ -129,7 +126,7 @@ describe('POST /api/auth/login', () => {
   });
 
   it('blocks a disabled account with 403 AUTH_ACCOUNT_DISABLED', async () => {
-    await registerAndVerify('disabled@example.com');
+    await registerAndLoginUser('disabled@example.com');
     await db('users')
       .where({ id: await userIdOf('disabled@example.com') })
       .update({ is_active: false });
@@ -143,7 +140,7 @@ describe('POST /api/auth/login', () => {
   });
 
   it('rate limits after the 5th failed attempt (429 AUTH_RATE_LIMITED)', async () => {
-    await registerAndVerify('spam@example.com');
+    await registerAndLoginUser('spam@example.com');
 
     for (let i = 0; i < 5; i++) {
       const attempt = await request(app)
@@ -161,7 +158,7 @@ describe('POST /api/auth/login', () => {
   });
 
   it('does NOT count successes toward the failure threshold', async () => {
-    await registerAndVerify('happy@example.com');
+    await registerAndLoginUser('happy@example.com');
 
     for (let i = 0; i < 7; i++) {
       const attempt = await request(app)

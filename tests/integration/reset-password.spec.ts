@@ -43,17 +43,11 @@ function codeFromOutbox(index = 0): string {
   return code;
 }
 
-async function registerAndVerify(email: string): Promise<void> {
+async function registerUser(email: string): Promise<void> {
   const reg = await request(app)
     .post('/api/auth/register')
     .send({ name: 'Abdullah', email, password: 'passw0rd123' });
   if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${reg.text}`);
-  const code = codeFromOutbox();
-  mailOutbox.length = 0;
-  const verify = await request(app)
-    .post('/api/auth/verify-email')
-    .send({ email, code });
-  if (verify.status !== 200) throw new Error(`verify failed: ${verify.status}`);
 }
 
 async function login(email: string, password: string): Promise<TokenPair> {
@@ -65,7 +59,7 @@ async function login(email: string, password: string): Promise<TokenPair> {
 
 describe('POST /api/auth/forgot-password', () => {
   it('answers an IDENTICAL 202 envelope for registered and unregistered emails', async () => {
-    await registerAndVerify('known@example.com');
+    await registerUser('known@example.com');
     mailOutbox.length = 0;
 
     const known = await request(app)
@@ -90,6 +84,9 @@ describe('POST /api/auth/forgot-password', () => {
       .post('/api/auth/register')
       .send({ name: 'Pending', email: 'pending@example.com', password: 'passw0rd123' });
     expect(reg.status).toBe(201);
+    await db('users').whereRaw('lower(email) = ?', ['pending@example.com']).update({
+      email_verified_at: null,
+    });
     mailOutbox.length = 0;
 
     const res = await request(app)
@@ -113,7 +110,7 @@ describe('POST /api/auth/forgot-password', () => {
 
 describe('POST /api/auth/reset-password', () => {
   it('full reset: 200, new password works, old password/refresh dead, token consumed', async () => {
-    await registerAndVerify('reset@example.com');
+    await registerUser('reset@example.com');
     const oldTokens = await login('reset@example.com', 'passw0rd123');
     mailOutbox.length = 0;
 
@@ -163,7 +160,7 @@ describe('POST /api/auth/reset-password', () => {
   });
 
   it('rejects a weak new password with policy details (400 VALIDATION_ERROR)', async () => {
-    await registerAndVerify('weak@example.com');
+    await registerUser('weak@example.com');
     mailOutbox.length = 0;
     await request(app).post('/api/auth/forgot-password').send({ email: 'weak@example.com' });
     const code = codeFromOutbox();
@@ -179,7 +176,7 @@ describe('POST /api/auth/reset-password', () => {
   });
 
   it('rejects an expired token (400 TOKEN_INVALID_OR_EXPIRED)', async () => {
-    await registerAndVerify('expired@example.com');
+    await registerUser('expired@example.com');
     mailOutbox.length = 0;
     await request(app).post('/api/auth/forgot-password').send({ email: 'expired@example.com' });
     const code = codeFromOutbox();

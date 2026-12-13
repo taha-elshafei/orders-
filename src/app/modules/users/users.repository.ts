@@ -58,6 +58,7 @@ export class UsersRepository {
         email: user.email.toLowerCase(),
         password_hash: user.passwordHash,
         role: user.role,
+        email_verified_at: user.emailVerifiedAt,
       })
       .returning('*')) as UserRow[];
     const row = rows[0];

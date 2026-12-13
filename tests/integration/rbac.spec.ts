@@ -37,18 +37,11 @@ afterAll(async () => {
   await closeDb(db);
 });
 
-async function registerAndVerify(email: string): Promise<void> {
+async function registerAndLoginUser(email: string): Promise<void> {
   const reg = await request(app)
     .post('/api/auth/register')
     .send({ name: 'Abdullah', email, password: 'passw0rd123' });
   if (reg.status !== 201) throw new Error(`register failed: ${reg.status} ${reg.text}`);
-  const code = mailOutbox[0]?.code;
-  if (!code) throw new Error('verification code missing from outbox');
-  mailOutbox.length = 0;
-  const verify = await request(app)
-    .post('/api/auth/verify-email')
-    .send({ email, code });
-  if (verify.status !== 200) throw new Error(`verify failed: ${verify.status}`);
 }
 
 async function login(email: string, password: string): Promise<TokenPair> {
@@ -85,7 +78,7 @@ describe('GET /api/admin/ping — RBAC', () => {
   });
 
   it('403 AUTH_PERMISSION_DENIED for a customer-role token', async () => {
-    await registerAndVerify('customer@example.com');
+    await registerAndLoginUser('customer@example.com');
     const customer = await login('customer@example.com', 'passw0rd123');
 
     const res = await request(app)
